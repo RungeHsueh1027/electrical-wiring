@@ -1,0 +1,4454 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>室內配線互動學習模擬平台 | 生活科技教學系統</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Inter 與 Noto Sans TC 字體 -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================================================
+       全域與 CAD 畫布樣式設定
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    input, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+      overflow: hidden;
+    }
+
+    /* CAD 專業淺白點陣與細網格背景 */
+    .cad-grid-bg {
+      background-color: #FFFFFF;
+      background-image:
+        linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+        linear-gradient(to right, rgba(148, 163, 184, 0.25) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.25) 1px, transparent 1px);
+      background-size: 16px 16px, 16px 16px, 80px 80px, 80px 80px;
+    }
+
+    /* 電風扇旋轉動畫 */
+    @keyframes spinFan {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .fan-spinning {
+      animation: spinFan 0.35s linear infinite;
+      transform-origin: 50px 52px;
+    }
+
+    /* 電流流動虛線動畫（帶電火線提示） */
+    @keyframes currentFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .wire-energized-flow {
+      stroke-dasharray: 6 6;
+      animation: currentFlow 0.7s linear infinite;
+    }
+
+    /* 燈泡與日光燈發光濾鏡 */
+    .glow-warm {
+      filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95));
+    }
+    .glow-cool {
+      filter: drop-shadow(0 0 10px rgba(186, 230, 253, 0.95));
+    }
+
+    /* 端子高亮效果 */
+    .terminal-hit {
+      cursor: crosshair;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .terminal-hit:hover .terminal-ring {
+      stroke: #2563EB;
+      stroke-width: 2.5;
+      fill: rgba(59, 130, 246, 0.22);
+    }
+    .terminal-active .terminal-ring {
+      stroke: #EA580C;
+      stroke-width: 3;
+      fill: rgba(249, 115, 22, 0.3);
+    }
+
+    /* 導線互動游標與懸停高亮 */
+    .wire-group {
+      cursor: pointer;
+    }
+    .wire-group:hover .wire-hover-halo {
+      stroke: rgba(37, 99, 235, 0.28);
+    }
+    .wire-selected .wire-hover-halo {
+      stroke: rgba(234, 88, 12, 0.38);
+    }
+
+    /* 元件容器選取框 */
+    .comp-node {
+      position: absolute;
+      cursor: grab;
+      touch-action: none;
+    }
+    .comp-node:active {
+      cursor: grabbing;
+    }
+    .comp-selected {
+      outline: 2px dashed #2563EB;
+      outline-offset: 4px;
+      border-radius: 8px;
+      background-color: rgba(239, 246, 255, 0.35);
+    }
+
+    /* 配電管專用樣式與布線模式穿透提示 */
+    .pipe-node {
+      position: absolute;
+      cursor: grab;
+      touch-action: none;
+    }
+    .pipe-node:active {
+      cursor: grabbing;
+    }
+    .pipe-wiring-hover {
+      cursor: crosshair !important;
+    }
+    .pipe-wiring-hover:hover {
+      filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.65));
+    }
+    .pipe-wiring-selected {
+      outline: 2.5px solid #EA580C;
+      outline-offset: 2px;
+      border-radius: 6px;
+      background-color: rgba(254, 215, 170, 0.28);
+      filter: drop-shadow(0 0 8px rgba(234, 88, 12, 0.75));
+    }
+    .pipe-group-highlight {
+      outline: 2px dashed #0284C7;
+      outline-offset: 3px;
+      border-radius: 6px;
+      background-color: rgba(224, 242, 254, 0.25);
+    }
+    /* 正在拉線時讓既有導線不阻擋點擊配電管 */
+    .wiring-mode-passthrough,
+    .wiring-mode-passthrough * {
+      pointer-events: none !important;
+    }
+
+    /* 情境底圖專用樣式（位於所有元件、導線與配電管之下） */
+    .scene-img-node {
+      position: absolute;
+      cursor: grab;
+      touch-action: none;
+    }
+    .scene-img-node:active {
+      cursor: grabbing;
+    }
+    .scene-img-selected {
+      outline: 2px dashed #0EA5E9;
+      outline-offset: 2px;
+    }
+    .scene-resize-handle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      background-color: #FFFFFF;
+      border: 2.5px solid #0284C7;
+      border-radius: 9999px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+      z-index: 5;
+    }
+
+    /* 自訂捲軸樣式 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 text-slate-900">
+
+  <!-- ======================================================================
+       主容器：2:8 專業版面配置 (左側 20% 工具庫 / 右側 80% 畫布區)
+       ====================================================================== -->
+  <div class="flex flex-1 h-full w-full overflow-hidden">
+
+    <!-- ==================== 左側工具庫 (寬度 20%) ==================== -->
+    <aside id="sidebar" class="w-1/5 min-w-[240px] max-w-[320px] h-full bg-white border-r border-slate-200 flex flex-col shadow-sm z-20">
+      <!-- 系統標題區 -->
+      <div class="px-4 py-3.5 border-b border-slate-200 bg-slate-50/80">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm font-bold text-slate-800 truncate">室內配線模擬平台</h1>
+            <p class="text-[11px] text-slate-500 truncate">國中生活科技互動教具</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 導線顏色選擇器（符合台灣室內配線標準） -->
+      <div class="px-4 py-3 border-b border-slate-200 bg-white">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-700 tracking-wide">導線設定 (台灣配線標準)</span>
+          <span id="current-wire-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">火線 (紅)</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5" id="wire-color-selector">
+          <!-- 火線 (紅) -->
+          <button data-wire-type="live_red" class="wire-btn flex items-center gap-2 px-2.5 py-1.5 rounded-lg border-2 border-blue-600 bg-blue-50/60 text-left transition-all hover:bg-slate-50">
+            <span class="w-4 h-4 rounded-full bg-red-600 border border-red-800 shrink-0 shadow-inner"></span>
+            <div class="leading-tight min-w-0">
+              <div class="text-[11px] font-bold text-slate-800">火線 (L)</div>
+              <div class="text-[10px] text-slate-500">紅色電源線</div>
+            </div>
+          </button>
+          <!-- 中性線 (白，附深色外框) -->
+          <button data-wire-type="neutral_white" class="wire-btn flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-left transition-all hover:bg-slate-50">
+            <span class="w-4 h-4 rounded-full bg-white border-2 border-slate-600 shrink-0 shadow-inner"></span>
+            <div class="leading-tight min-w-0">
+              <div class="text-[11px] font-bold text-slate-800">中性線 (N)</div>
+              <div class="text-[10px] text-slate-500">白色迴路線</div>
+            </div>
+          </button>
+          <!-- 控制線 (黃) -->
+          <button data-wire-type="control_yellow" class="wire-btn flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-left transition-all hover:bg-slate-50">
+            <span class="w-4 h-4 rounded-full bg-amber-400 border border-amber-600 shrink-0 shadow-inner"></span>
+            <div class="leading-tight min-w-0">
+              <div class="text-[11px] font-bold text-slate-800">控制線</div>
+              <div class="text-[10px] text-slate-500">黃色開關線</div>
+            </div>
+          </button>
+          <!-- 控制線/接地 (綠) -->
+          <button data-wire-type="control_green" class="wire-btn flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-left transition-all hover:bg-slate-50">
+            <span class="w-4 h-4 rounded-full bg-emerald-500 border border-emerald-700 shrink-0 shadow-inner"></span>
+            <div class="leading-tight min-w-0">
+              <div class="text-[11px] font-bold text-slate-800">控制線</div>
+              <div class="text-[10px] text-slate-500">綠色輔助線</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 折疊式元件庫（預設全部收合 [+]） -->
+      <div class="flex-1 overflow-y-auto px-3 py-3 space-y-2.5" id="component-library">
+        <div class="text-[11px] font-semibold text-slate-400 px-1 uppercase tracking-wider flex items-center justify-between">
+          <span>元件庫 (拖曳或點擊加入)</span>
+        </div>
+        <!-- 動態由 JS 渲染四大分類與情境圖片匯入，預設收合 [+] -->
+      </div>
+      <!-- 隱藏的 PNG 情境圖片選擇器 -->
+      <input type="file" id="scene-img-input" accept=".png,image/png" class="hidden" />
+
+      <!-- 底部操作小提示 -->
+      <div class="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 space-y-1">
+        <div class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+          <span>點擊兩端子的螺絲接點即可自動直角布線</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>
+          <span>配線途中點擊配電管，導線會沿管路內部走線</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          <span>快速雙擊導線可跳出刪除確認視窗</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== 右側畫布區 (寬度 80%) ==================== -->
+    <main class="w-4/5 flex-1 h-full flex flex-col relative overflow-hidden">
+
+      <!-- 頂部控制工具列 -->
+      <header class="h-14 bg-white/95 backdrop-blur border-b border-slate-200 px-4 flex items-center justify-between z-20 shrink-0 shadow-sm">
+        <!-- 左側：送電 / 斷電主控與狀態指示 -->
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="btn-power-toggle" class="flex items-center gap-2.5 px-4 py-2 rounded-xl font-bold text-sm transition-all shadow-sm border bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200 active:scale-95 shrink-0">
+            <span id="power-led" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+            <span id="power-btn-text">斷電中 (點此送電)</span>
+          </button>
+
+          <!-- 顯示帶電火線流動路徑開關 -->
+          <label class="hidden md:flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer select-none shrink-0">
+            <input id="toggle-live-overlay" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+            <span>顯示帶電路徑</span>
+          </label>
+
+          <!-- 即時操作狀態列 -->
+          <span id="status-text" class="hidden xl:inline-block text-xs text-slate-500 truncate max-w-[300px]">
+            請展開左側元件庫，拖曳元件至畫布開始接線
+          </span>
+        </div>
+
+        <!-- 右側：教學範例、檔案存取與清空畫布 -->
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- 教學範例快速載入下拉選單 -->
+          <select id="preset-select" title="快速載入生活科技教學範例" class="text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg px-2.5 py-2 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+            <option value="">載入教學範例...</option>
+            <option value="single_lamp">範例 1：單切開關控制燈泡</option>
+            <option value="three_way">範例 2：樓梯間三路開關雙控</option>
+            <option value="mc_latch">範例 3：電磁接觸器自保電路</option>
+          </select>
+
+          <!-- 另存新檔按鈕 -->
+          <button id="btn-save-file" title="將目前畫布配線另存新檔 (.json) (Ctrl+S)" class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 active:scale-95 transition-all">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+            </svg>
+            <span class="hidden sm:inline">另存新檔</span>
+          </button>
+
+          <!-- 載入檔案按鈕與隱藏檔案選擇器 -->
+          <button id="btn-load-file" title="從本機載入先前儲存的配線檔案 (.json)" class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-300 hover:bg-slate-200 active:scale-95 transition-all">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span class="hidden sm:inline">載入檔案</span>
+          </button>
+          <input type="file" id="file-load-input" accept=".json,application/json" class="hidden" />
+
+          <!-- 清空畫布按鈕 -->
+          <button id="btn-clear-canvas" class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 active:scale-95 transition-all">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            <span>清空畫布</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 畫布主互動區域 -->
+      <div id="canvas-viewport" class="relative flex-1 w-full h-full cad-grid-bg overflow-hidden cursor-default">
+        <!-- 可縮放與平移的世界座標容器 (World Container) -->
+        <div id="canvas-world" class="absolute left-0 top-0 w-0 h-0 origin-top-left pointer-events-none z-10">
+          <!-- 情境圖片底圖圖層（位於最底層，確保配電管、導線與元件均在其上方且互不影響） -->
+          <div id="scene-image-layer" class="absolute left-0 top-0 z-[1] pointer-events-none"></div>
+
+          <!-- 配電管圖層（位於導線下方、情境圖片上方，讓導線清楚顯示在配電管內部） -->
+          <div id="pipes-layer" class="absolute left-0 top-0 z-[5] pointer-events-none"></div>
+
+          <!-- SVG 導線圖層（位於配電管上方、電機元件下方，設為 overflow-visible 以免縮放平移被裁切） -->
+          <svg id="wire-svg-layer" class="absolute left-0 top-0 w-[1px] h-[1px] overflow-visible pointer-events-none z-10"></svg>
+
+          <!-- 元件 HTML/SVG 圖層（位於最上層，確保開關與端子操作不被遮擋） -->
+          <div id="components-layer" class="absolute left-0 top-0 z-20 pointer-events-none"></div>
+        </div>
+
+        <!-- 浮動元件變形工具列（選取元件時顯示：旋轉、翻轉、縮放/調長、分離群組、刪除） -->
+        <div id="comp-toolbar" class="hidden absolute z-30 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-xl px-2 py-1.5 flex items-center gap-1 text-xs">
+          <span id="toolbar-comp-name" class="font-bold text-slate-700 px-2 border-r border-slate-200 mr-0.5">元件</span>
+          <button id="tb-rotate" title="順時針旋轉" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700 flex items-center gap-1 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span id="tb-rotate-label" class="hidden sm:inline">旋轉</span>
+          </button>
+          <button id="tb-flip" title="水平翻轉" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700 flex items-center gap-1 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+            <span class="hidden sm:inline">翻轉</span>
+          </button>
+          <div id="tb-scale-group" class="flex items-center gap-1 border-l border-slate-200 pl-1.5 ml-0.5">
+            <button id="tb-scale-down" title="縮小 / 縮短" class="w-6 h-6 rounded hover:bg-slate-100 font-bold text-slate-700">-</button>
+            <span id="tb-scale-val" class="min-w-[44px] text-center font-mono text-[11px] text-slate-600">100%</span>
+            <button id="tb-scale-up" title="放大 / 伸長" class="w-6 h-6 rounded hover:bg-slate-100 font-bold text-slate-700">+</button>
+          </div>
+          <button id="tb-ungroup" title="將此管件從群組分離" class="hidden p-1.5 ml-0.5 rounded-lg hover:bg-amber-100 text-amber-700 border-l border-slate-200 flex items-center gap-1 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            </svg>
+            <span class="hidden sm:inline">分離</span>
+          </button>
+          <button id="tb-delete" title="刪除元件" class="p-1.5 ml-1 rounded-lg hover:bg-rose-100 text-rose-600 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 浮動情境圖片工具列（選取情境底圖時顯示：縮放、透明度、鎖定、刪除） -->
+        <div id="img-toolbar" class="hidden absolute z-30 bg-white/95 backdrop-blur border border-sky-200 shadow-lg rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-xs">
+          <span id="img-tb-name" class="font-bold text-sky-700 px-2 border-r border-slate-200 max-w-[120px] truncate">情境底圖</span>
+          <div class="flex items-center gap-1">
+            <button id="img-tb-scale-down" title="縮小圖片" class="w-6 h-6 rounded hover:bg-slate-100 font-bold text-slate-700">-</button>
+            <span id="img-tb-scale-val" class="min-w-[44px] text-center font-mono text-[11px] text-slate-600">100%</span>
+            <button id="img-tb-scale-up" title="放大圖片" class="w-6 h-6 rounded hover:bg-slate-100 font-bold text-slate-700">+</button>
+          </div>
+          <div class="hidden sm:flex items-center gap-1.5 border-l border-slate-200 pl-2">
+            <span class="text-[10px] text-slate-500">透明度</span>
+            <input id="img-tb-opacity" type="range" min="15" max="100" value="100" class="w-16 accent-sky-600 cursor-pointer" title="調整情境圖片透明度" />
+          </div>
+          <button id="img-tb-lock" title="鎖定圖片位置（鎖定後不會誤觸移動，不影響配線與平移畫布）" class="p-1.5 rounded-lg hover:bg-sky-50 text-sky-700 border-l border-slate-200 flex items-center gap-1 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+            <span class="hidden sm:inline">鎖定底圖</span>
+          </button>
+          <button id="img-tb-delete" title="移除情境圖片" class="p-1.5 rounded-lg hover:bg-rose-100 text-rose-600 transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 端子名稱懸停提示氣泡 -->
+        <div id="pin-tooltip" class="hidden fixed z-40 pointer-events-none px-2 py-1 rounded-md bg-slate-900/90 text-white text-[11px] font-medium shadow-md whitespace-nowrap"></div>
+
+        <!-- 空白沙盒歡迎浮水印（畫布沒有元件時顯示） -->
+        <div id="empty-hint" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none z-0">
+          <div class="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center mb-3 text-slate-400">
+            <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
+            </svg>
+          </div>
+          <p class="text-slate-400 font-semibold text-base">室內配線沙盒工作區</p>
+          <p class="text-slate-400 text-xs mt-1">請展開左側元件庫，拖曳「無熔絲開關 (NFB)」與開關、負載、配電管至畫布開始接線</p>
+        </div>
+
+        <!-- 右下角畫布縮放與視角控制列 (Zoom In / Zoom Out / Reset / Fit) -->
+        <div id="zoom-controls" class="absolute bottom-4 right-4 z-30 flex items-center gap-1 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-xl p-1.5 text-slate-700">
+          <button id="btn-zoom-out" title="縮小畫布 (Zoom Out / 滾輪向下)" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 active:scale-95 transition text-slate-700">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7" />
+            </svg>
+          </button>
+          <button id="btn-zoom-reset" title="點擊重設為 100% 原始比例" class="min-w-[54px] h-8 px-2 rounded-lg text-xs font-mono font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">
+            100%
+          </button>
+          <button id="btn-zoom-in" title="放大畫布 (Zoom In / 滾輪向上)" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 active:scale-95 transition text-slate-700">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
+            </svg>
+          </button>
+          <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
+          <button id="btn-zoom-fit" title="自動縮放並置中所有元件" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 active:scale-95 transition text-slate-600">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       自訂對話框（取代 alert / confirm，支援刪除導線防呆與短路保護說明）
+       ====================================================================== -->
+  <div id="custom-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden transform transition-all">
+      <div id="modal-header" class="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
+        <div id="modal-icon" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"></div>
+        <div>
+          <h3 id="modal-title" class="text-base font-bold text-slate-800">確認視窗</h3>
+          <p id="modal-subtitle" class="text-xs text-slate-500">系統提示</p>
+        </div>
+      </div>
+      <div id="modal-body" class="px-5 py-4 text-sm text-slate-600 leading-relaxed"></div>
+      <div id="modal-footer" class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <button id="modal-btn-cancel" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 transition">取消</button>
+        <button id="modal-btn-confirm" class="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition shadow-sm">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       核心應用程式邏輯 (JavaScript)
+       ====================================================================== -->
+  <script>
+    /**
+     * =========================================================================
+     * 1. 音效合成器 (Web Audio API)
+     *    不依賴外部音檔，即時產生開關切換聲、送電提示音與 NFB 短路跳脫警報聲
+     * =========================================================================
+     */
+    const SoundFX = (() => {
+      let ctx = null;
+      function getCtx() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') ctx.resume();
+        return ctx;
+      }
+
+      return {
+        // 開關喀噠聲
+        click() {
+          try {
+            const c = getCtx(); if (!c) return;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(520, c.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(140, c.currentTime + 0.045);
+            gain.gain.setValueAtTime(0.18, c.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.05);
+            osc.connect(gain); gain.connect(c.destination);
+            osc.start(); osc.stop(c.currentTime + 0.055);
+          } catch (e) {}
+        },
+        // 送電提示音
+        powerOn() {
+          try {
+            const c = getCtx(); if (!c) return;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(440, c.currentTime);
+            osc.frequency.setValueAtTime(660, c.currentTime + 0.08);
+            gain.gain.setValueAtTime(0.12, c.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.22);
+            osc.connect(gain); gain.connect(c.destination);
+            osc.start(); osc.stop(c.currentTime + 0.23);
+          } catch (e) {}
+        },
+        // 短路 NFB 跳脫聲
+        trip() {
+          try {
+            const c = getCtx(); if (!c) return;
+            const osc1 = c.createOscillator();
+            const gain1 = c.createGain();
+            osc1.type = 'sawtooth';
+            osc1.frequency.setValueAtTime(220, c.currentTime);
+            osc1.frequency.exponentialRampToValueAtTime(55, c.currentTime + 0.25);
+            gain1.gain.setValueAtTime(0.28, c.currentTime);
+            gain1.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.28);
+            osc1.connect(gain1); gain1.connect(c.destination);
+            osc1.start(); osc1.stop(c.currentTime + 0.3);
+          } catch (e) {}
+        }
+      };
+    })();
+
+    /**
+     * =========================================================================
+     * 2. 導線顏色定義與元件庫規格定義
+     *    若需擴充新元件，只需於 COMPONENT_DEFS 新增設定與 SVG 渲染函式即可
+     * =========================================================================
+     */
+    const WIRE_STYLES = {
+      live_red: {
+        name: '火線 (紅)',
+        stroke: '#DC2626',
+        outerStroke: '#991B1B',
+        badgeClass: 'bg-red-50 text-red-700 border-red-200'
+      },
+      neutral_white: {
+        name: '中性線 (白)',
+        stroke: '#FFFFFF',
+        outerStroke: '#475569', // 深色外框，確保淺白畫布清晰可見
+        badgeClass: 'bg-slate-100 text-slate-700 border-slate-300'
+      },
+      control_yellow: {
+        name: '控制線 (黃)',
+        stroke: '#EAB308',
+        outerStroke: '#A16207',
+        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200'
+      },
+      control_green: {
+        name: '控制線 (綠)',
+        stroke: '#16A34A',
+        outerStroke: '#166534',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      }
+    };
+
+    // 四大元件分類（預設收合 [+]）
+    const COMPONENT_CATEGORIES = [
+      {
+        id: 'protection',
+        title: '保護與控制裝置',
+        items: ['nfb', 'mc', 'relay']
+      },
+      {
+        id: 'switches',
+        title: '開關元件',
+        items: ['sw1', 'sw3', 'sw4', 'pb']
+      },
+      {
+        id: 'loads',
+        title: '負載與插座',
+        items: ['bulb', 'fluorescent', 'fan', 'tv', 'outlet']
+      },
+      {
+        id: 'conduits',
+        title: '配電管',
+        items: ['pipe_straight', 'pipe_tee', 'pipe_cross', 'pipe_elbow45', 'pipe_elbow90']
+      }
+    ];
+
+    /**
+     * 所有元件的幾何尺寸、端子座標 (本地座標系)、預設狀態與擬真 SVG 繪製函式
+     */
+    const COMPONENT_DEFS = {
+      /* ---------------- 1. 110V 無熔絲開關 (NFB) ---------------- */
+      nfb: {
+        name: '110V 無熔絲開關 (NFB)',
+        shortName: 'NFB 110V',
+        category: 'protection',
+        width: 96,
+        height: 126,
+        pins: [
+          { id: 'L', label: 'L 火線輸出 (110V)', x: 28, y: 116 },
+          { id: 'N', label: 'N 中性線輸出 (0V)', x: 68, y: 116 }
+        ],
+        defaultState: () => ({ isOn: true, isTripped: false }),
+        renderSVG(state) {
+          const isOn = state.isOn && !state.isTripped;
+          const leverY = state.isTripped ? 58 : (isOn ? 46 : 69);
+          const statusColor = state.isTripped ? '#F59E0B' : (isOn ? '#EF4444' : '#22C55E');
+          const statusText = state.isTripped ? 'TRIP' : (isOn ? 'ON' : 'OFF');
+          return `
+            <svg viewBox="0 0 96 126" class="w-full h-full overflow-visible">
+              <defs>
+                <linearGradient id="nfbBody" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#334155"/>
+                  <stop offset="100%" stop-color="#0F172A"/>
+                </linearGradient>
+              </defs>
+              <!-- 外殼陰影與主體 -->
+              <rect x="6" y="6" width="84" height="114" rx="7" fill="url(#nfbBody)" stroke="#475569" stroke-width="2"/>
+              <rect x="11" y="11" width="74" height="104" rx="4" fill="#1E293B" stroke="#334155" stroke-width="1"/>
+              <!-- 頂部電源輸入標示 -->
+              <rect x="16" y="14" width="64" height="16" rx="2" fill="#0F172A"/>
+              <text x="48" y="25" text-anchor="middle" fill="#94A3B8" font-size="8.5" font-weight="700">AC 110V 2P 20A</text>
+              <!-- 銘牌與跳脫指示窗 -->
+              <rect x="20" y="34" width="56" height="50" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1"/>
+              <rect x="58" y="38" width="14" height="8" rx="1.5" fill="${statusColor}"/>
+              <text x="25" y="45" fill="#E2E8F0" font-size="8" font-weight="700">NFB</text>
+              <text x="48" y="81" text-anchor="middle" fill="${statusColor}" font-size="8.5" font-weight="700">${statusText}</text>
+              <!-- 可點擊切換的斷路器撥桿 -->
+              <g data-action="toggle-nfb" class="cursor-pointer">
+                <rect x="26" y="45" width="44" height="28" rx="3" fill="transparent"/>
+                <rect x="33" y="${leverY}" width="30" height="11" rx="2.5" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2"/>
+                <line x1="38" y1="${leverY + 5.5}" x2="58" y2="${leverY + 5.5}" stroke="#64748B" stroke-width="1.5"/>
+              </g>
+              <!-- 底部輸出端隔板與螺絲標籤 -->
+              <line x1="48" y1="88" x2="48" y2="118" stroke="#475569" stroke-width="2"/>
+              <text x="28" y="102" text-anchor="middle" fill="#FCA5A5" font-size="9" font-weight="700">L</text>
+              <text x="68" y="102" text-anchor="middle" fill="#E2E8F0" font-size="9" font-weight="700">N</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 2. 電磁接觸器 (MC) ---------------- */
+      mc: {
+        name: '電磁接觸器 (MC)',
+        shortName: '電磁接觸器 MC',
+        category: 'protection',
+        width: 112,
+        height: 116,
+        pins: [
+          { id: 'A1', label: 'A1 線圈輸入', x: 20, y: 12 },
+          { id: 'A2', label: 'A2 線圈輸出', x: 92, y: 12 },
+          { id: '1', label: '1 主接點 NO (下)', x: 36, y: 104 },
+          { id: '2', label: '2 主接點 NO (上)', x: 36, y: 12 },
+          { id: '3', label: '3 輔助接點 a (上)', x: 76, y: 12 },
+          { id: '4', label: '4 輔助接點 a (下)', x: 76, y: 104 }
+        ],
+        defaultState: () => ({ energized: false }),
+        renderSVG(state) {
+          const active = state.energized;
+          return `
+            <svg viewBox="0 0 112 116" class="w-full h-full overflow-visible">
+              <rect x="6" y="6" width="100" height="104" rx="7" fill="#E2E8F0" stroke="#64748B" stroke-width="2"/>
+              <rect x="12" y="24" width="88" height="68" rx="4" fill="#334155" stroke="#1E293B" stroke-width="1.5"/>
+              <!-- 頂部與底部端子座 -->
+              <rect x="12" y="7" width="88" height="16" rx="2" fill="#CBD5E1"/>
+              <rect x="12" y="93" width="88" height="16" rx="2" fill="#CBD5E1"/>
+              <!-- 中央可動鐵心指示窗 -->
+              <rect x="34" y="34" width="44" height="28" rx="3" fill="#0F172A" stroke="#475569"/>
+              <rect x="40" y="${active ? 41 : 38}" width="32" height="16" rx="2" fill="${active ? '#22C55E' : '#64748B'}" stroke="#1E293B"/>
+              <text x="56" y="52" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">${active ? '吸合 ON' : '釋放'}</text>
+              <text x="56" y="77" text-anchor="middle" fill="#F8FAFC" font-size="9" font-weight="700">MC-110V</text>
+              <text x="56" y="87" text-anchor="middle" fill="#94A3B8" font-size="7">A1-A2 線圈 | 2-1, 3-4 NO</text>
+              <!-- 端子標號 -->
+              <text x="20" y="21" text-anchor="middle" fill="#B91C1C" font-size="7.5" font-weight="700">A1</text>
+              <text x="36" y="21" text-anchor="middle" fill="#0F172A" font-size="7.5" font-weight="700">2</text>
+              <text x="76" y="21" text-anchor="middle" fill="#0F172A" font-size="7.5" font-weight="700">3</text>
+              <text x="92" y="21" text-anchor="middle" fill="#1D4ED8" font-size="7.5" font-weight="700">A2</text>
+              <text x="36" y="100" text-anchor="middle" fill="#0F172A" font-size="7.5" font-weight="700">1</text>
+              <text x="76" y="100" text-anchor="middle" fill="#0F172A" font-size="7.5" font-weight="700">4</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 3. 電驛 (Relay) ---------------- */
+      relay: {
+        name: '電驛 (Relay)',
+        shortName: '電驛 Relay',
+        category: 'protection',
+        width: 100,
+        height: 112,
+        pins: [
+          { id: 'C1', label: '2 線圈端 (+)', x: 24, y: 12 },
+          { id: 'C2', label: '7 線圈端 (-)', x: 76, y: 12 },
+          { id: 'COM', label: '1 共同接點 (COM)', x: 22, y: 100 },
+          { id: 'NO', label: '3 常開接點 (NO)', x: 50, y: 100 },
+          { id: 'NC', label: '4 常閉接點 (NC)', x: 78, y: 100 }
+        ],
+        defaultState: () => ({ energized: false }),
+        renderSVG(state) {
+          const active = state.energized;
+          return `
+            <svg viewBox="0 0 100 112" class="w-full h-full overflow-visible">
+              <!-- 透明防塵罩外觀 -->
+              <rect x="8" y="6" width="84" height="100" rx="8" fill="#F1F5F9" stroke="#64748B" stroke-width="1.8"/>
+              <rect x="14" y="22" width="72" height="66" rx="5" fill="#E0F2FE" fill-opacity="0.6" stroke="#94A3B8" stroke-width="1.2"/>
+              <!-- 內部銅線圈 -->
+              <rect x="22" y="30" width="26" height="34" rx="3" fill="${active ? '#EA580C' : '#D97706'}" stroke="#92400E" stroke-width="1.2"/>
+              <line x1="22" y1="38" x2="48" y2="38" stroke="#FDE68A" stroke-width="0.9" opacity="0.7"/>
+              <line x1="22" y1="46" x2="48" y2="46" stroke="#FDE68A" stroke-width="0.9" opacity="0.7"/>
+              <line x1="22" y1="54" x2="48" y2="54" stroke="#FDE68A" stroke-width="0.9" opacity="0.7"/>
+              <!-- 內部可動接點片動畫 -->
+              <circle cx="62" cy="70" r="2.5" fill="#334155"/>
+              <circle cx="56" cy="40" r="2.5" fill="#16A34A"/>
+              <circle cx="74" cy="40" r="2.5" fill="#DC2626"/>
+              <line x1="62" y1="70" x2="${active ? 56 : 74}" y2="42" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round"/>
+              <!-- LED 狀態指示燈 -->
+              <circle cx="76" cy="29" r="3.5" fill="${active ? '#EF4444' : '#94A3B8'}"/>
+              <text x="50" y="83" text-anchor="middle" fill="#334155" font-size="8" font-weight="700">RELAY 110V</text>
+              <!-- 端子標示 -->
+              <text x="24" y="21" text-anchor="middle" fill="#B91C1C" font-size="7.5" font-weight="700">線圈2</text>
+              <text x="76" y="21" text-anchor="middle" fill="#1D4ED8" font-size="7.5" font-weight="700">線圈7</text>
+              <text x="22" y="94" text-anchor="middle" fill="#0F172A" font-size="7" font-weight="700">COM</text>
+              <text x="50" y="94" text-anchor="middle" fill="#15803D" font-size="7" font-weight="700">NO</text>
+              <text x="78" y="94" text-anchor="middle" fill="#B91C1C" font-size="7" font-weight="700">NC</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 4. 單切開關 (1-Way Switch) ---------------- */
+      sw1: {
+        name: '單切開關 (1-Way)',
+        shortName: '單切開關',
+        category: 'switches',
+        width: 76,
+        height: 104,
+        pins: [
+          { id: '0', label: '0 電源進線端', x: 38, y: 10 },
+          { id: '1', label: '1 控制出線端', x: 38, y: 94 }
+        ],
+        defaultState: () => ({ isOn: false }),
+        renderSVG(state) {
+          const on = state.isOn;
+          return `
+            <svg viewBox="0 0 76 104" class="w-full h-full overflow-visible">
+              <!-- 台灣常見星光面板外觀 -->
+              <rect x="8" y="14" width="60" height="76" rx="6" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.8"/>
+              <rect x="14" y="20" width="48" height="64" rx="4" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+              <!-- 可操作翹板按鍵 -->
+              <g data-action="toggle-switch" class="cursor-pointer">
+                <rect x="19" y="26" width="38" height="52" rx="3" fill="${on ? '#FFFFFF' : '#F1F5F9'}" stroke="#64748B" stroke-width="1.4"/>
+                <!-- 翹板立體陰影線 -->
+                <rect x="20" y="${on ? 27 : 64}" width="36" height="13" rx="2" fill="${on ? '#E2E8F0' : '#CBD5E1'}" opacity="0.8"/>
+                <!-- 螢光指示條 -->
+                <rect x="29" y="49" width="18" height="4" rx="2" fill="${on ? '#EF4444' : '#22C55E'}"/>
+                <text x="38" y="42" text-anchor="middle" fill="#475569" font-size="7.5" font-weight="700">${on ? 'ON' : 'OFF'}</text>
+              </g>
+              <text x="53" y="15" fill="#64748B" font-size="7.5" font-weight="700">0</text>
+              <text x="53" y="96" fill="#64748B" font-size="7.5" font-weight="700">1</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 5. 三路開關 (3-Way Switch) ---------------- */
+      sw3: {
+        name: '三路開關 (3-Way)',
+        shortName: '三路開關',
+        category: 'switches',
+        width: 84,
+        height: 106,
+        pins: [
+          { id: '0', label: '0 共同端 (COM)', x: 42, y: 10 },
+          { id: '1', label: '1 切換端 A', x: 22, y: 96 },
+          { id: '3', label: '3 切換端 B', x: 62, y: 96 }
+        ],
+        defaultState: () => ({ pos: 0 }), // 0: 連 0-1, 1: 連 0-3
+        renderSVG(state) {
+          const isB = state.pos === 1;
+          return `
+            <svg viewBox="0 0 84 106" class="w-full h-full overflow-visible">
+              <rect x="8" y="14" width="68" height="78" rx="6" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.8"/>
+              <g data-action="toggle-switch" class="cursor-pointer">
+                <rect x="16" y="22" width="52" height="62" rx="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+                <!-- 內部導通路徑示意圖 -->
+                <circle cx="42" cy="34" r="3" fill="#2563EB"/>
+                <circle cx="28" cy="70" r="3" fill="${!isB ? '#16A34A' : '#94A3B8'}"/>
+                <circle cx="56" cy="70" r="3" fill="${isB ? '#16A34A' : '#94A3B8'}"/>
+                <line x1="42" y1="34" x2="${isB ? 56 : 28}" y2="70" stroke="#0F172A" stroke-width="3" stroke-linecap="round"/>
+                <text x="42" y="55" text-anchor="middle" fill="#64748B" font-size="7" font-weight="700">3-WAY</text>
+              </g>
+              <text x="55" y="14" fill="#2563EB" font-size="8" font-weight="700">0</text>
+              <text x="11" y="99" fill="#475569" font-size="8" font-weight="700">1</text>
+              <text x="71" y="99" fill="#475569" font-size="8" font-weight="700">3</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 6. 四路開關 (4-Way Switch) ---------------- */
+      sw4: {
+        name: '四路開關 (4-Way)',
+        shortName: '四路開關',
+        category: 'switches',
+        width: 88,
+        height: 106,
+        pins: [
+          { id: '1', label: '1 左上端', x: 24, y: 10 },
+          { id: '3', label: '3 右上端', x: 64, y: 10 },
+          { id: '2', label: '2 左下端', x: 24, y: 96 },
+          { id: '4', label: '4 右下端', x: 64, y: 96 }
+        ],
+        defaultState: () => ({ crossed: false }), // false: 平行(1-2, 3-4), true: 交叉(1-4, 3-2)
+        renderSVG(state) {
+          const cross = state.crossed;
+          return `
+            <svg viewBox="0 0 88 106" class="w-full h-full overflow-visible">
+              <rect x="8" y="14" width="72" height="78" rx="6" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.8"/>
+              <g data-action="toggle-switch" class="cursor-pointer">
+                <rect x="15" y="22" width="58" height="62" rx="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+                <circle cx="28" cy="34" r="3" fill="#2563EB"/>
+                <circle cx="60" cy="34" r="3" fill="#2563EB"/>
+                <circle cx="28" cy="70" r="3" fill="#16A34A"/>
+                <circle cx="60" cy="70" r="3" fill="#16A34A"/>
+                ${cross
+                  ? `<line x1="28" y1="34" x2="60" y2="70" stroke="#EA580C" stroke-width="2.6" stroke-linecap="round"/>
+                     <line x1="60" y1="34" x2="28" y2="70" stroke="#EA580C" stroke-width="2.6" stroke-linecap="round"/>`
+                  : `<line x1="28" y1="34" x2="28" y2="70" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>
+                     <line x1="60" y1="34" x2="60" y2="70" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>`
+                }
+                <text x="44" y="55" text-anchor="middle" fill="#64748B" font-size="7" font-weight="700">${cross ? '交叉' : '平行'}</text>
+              </g>
+              <text x="14" y="13" fill="#475569" font-size="7.5" font-weight="700">1</text>
+              <text x="72" y="13" fill="#475569" font-size="7.5" font-weight="700">3</text>
+              <text x="14" y="99" fill="#475569" font-size="7.5" font-weight="700">2</text>
+              <text x="72" y="99" fill="#475569" font-size="7.5" font-weight="700">4</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 7. 按鈕開關 (Push Button) ---------------- */
+      pb: {
+        name: '按鈕開關 (Push Button)',
+        shortName: '按鈕開關 PB',
+        category: 'switches',
+        width: 80,
+        height: 104,
+        pins: [
+          { id: '1', label: '1 常開接點進線 (NO)', x: 40, y: 10 },
+          { id: '2', label: '2 常開接點出線 (NO)', x: 40, y: 94 }
+        ],
+        defaultState: () => ({ pressed: false }),
+        renderSVG(state) {
+          const pressed = state.pressed;
+          return `
+            <svg viewBox="0 0 80 104" class="w-full h-full overflow-visible">
+              <!-- 工業控制盒底座 -->
+              <rect x="10" y="14" width="60" height="76" rx="8" fill="#E2E8F0" stroke="#64748B" stroke-width="1.8"/>
+              <rect x="16" y="20" width="48" height="64" rx="5" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+              <!-- 可按壓綠色啟動按鈕 -->
+              <g data-action="push-button" class="cursor-pointer">
+                <circle cx="40" cy="52" r="21" fill="#334155" stroke="#1E293B" stroke-width="1.5"/>
+                <circle cx="40" cy="52" r="${pressed ? 14.5 : 16.5}" fill="${pressed ? '#15803D' : '#22C55E'}" stroke="#14532D" stroke-width="1.5"/>
+                <text x="40" y="55" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">${pressed ? 'ON' : 'PUSH'}</text>
+              </g>
+              <text x="54" y="14" fill="#475569" font-size="7.5" font-weight="700">1</text>
+              <text x="54" y="96" fill="#475569" font-size="7.5" font-weight="700">2</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 8. 燈泡 (110V Bulb) ---------------- */
+      bulb: {
+        name: '燈泡 (110V)',
+        shortName: '燈泡',
+        category: 'loads',
+        width: 84,
+        height: 112,
+        pins: [
+          { id: '1', label: '1 燈座中心點', x: 26, y: 102 },
+          { id: '2', label: '2 燈座螺紋環', x: 58, y: 102 }
+        ],
+        defaultState: () => ({ powered: false }),
+        renderSVG(state) {
+          const on = state.powered;
+          return `
+            <svg viewBox="0 0 84 112" class="w-full h-full overflow-visible ${on ? 'glow-warm' : ''}">
+              <!-- 玻璃燈泡外殼 -->
+              <path d="M22 42 C22 22, 62 22, 62 42 C62 54, 53 60, 52 70 L32 70 C31 60, 22 54, 22 42 Z"
+                fill="${on ? '#FEF08A' : '#F8FAFC'}" stroke="${on ? '#EAB308' : '#64748B'}" stroke-width="2"/>
+              <!-- 內部燈絲 -->
+              <path d="M36 68 L36 48 L40 43 L44 48 L48 43 L48 68"
+                fill="none" stroke="${on ? '#EA580C' : '#94A3B8'}" stroke-width="1.8" stroke-linejoin="round"/>
+              <!-- E27 螺旋金屬燈頭與絕緣底座 -->
+              <rect x="30" y="70" width="24" height="16" rx="2" fill="#94A3B8" stroke="#475569" stroke-width="1.4"/>
+              <line x1="30" y1="75" x2="54" y2="75" stroke="#475569" stroke-width="1.2"/>
+              <line x1="30" y1="80" x2="54" y2="80" stroke="#475569" stroke-width="1.2"/>
+              <rect x="20" y="86" width="44" height="14" rx="4" fill="#334155" stroke="#1E293B" stroke-width="1.4"/>
+              <text x="42" y="16" text-anchor="middle" fill="${on ? '#CA8A04' : '#64748B'}" font-size="8.5" font-weight="700">${on ? '💡 發亮中' : '110V 燈泡'}</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 9. 日光燈 (Fluorescent Lamp) ---------------- */
+      fluorescent: {
+        name: '日光燈 (110V)',
+        shortName: '日光燈',
+        category: 'loads',
+        width: 156,
+        height: 76,
+        pins: [
+          { id: '1', label: '1 燈具電源端 A', x: 20, y: 66 },
+          { id: '2', label: '2 燈具電源端 B', x: 136, y: 66 }
+        ],
+        defaultState: () => ({ powered: false }),
+        renderSVG(state) {
+          const on = state.powered;
+          return `
+            <svg viewBox="0 0 156 76" class="w-full h-full overflow-visible ${on ? 'glow-cool' : ''}">
+              <!-- 燈具金屬反射底座 -->
+              <rect x="10" y="14" width="136" height="16" rx="3" fill="#CBD5E1" stroke="#64748B" stroke-width="1.5"/>
+              <!-- 左右燈腳座 -->
+              <rect x="12" y="28" width="10" height="22" rx="2" fill="#475569"/>
+              <rect x="134" y="28" width="10" height="22" rx="2" fill="#475569"/>
+              <!-- T8 玻璃燈管 -->
+              <rect x="22" y="31" width="112" height="15" rx="7.5"
+                fill="${on ? '#E0F2FE' : '#F8FAFC'}" stroke="${on ? '#38BDF8' : '#64748B'}" stroke-width="1.8"/>
+              ${on ? `<rect x="25" y="34" width="106" height="9" rx="4.5" fill="#FFFFFF" opacity="0.9"/>` : ''}
+              <text x="78" y="24" text-anchor="middle" fill="#334155" font-size="8" font-weight="700">T8 日光燈管 110V</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 10. 電風扇 (Electric Fan) ---------------- */
+      fan: {
+        name: '電風扇 (110V)',
+        shortName: '電風扇',
+        category: 'loads',
+        width: 100,
+        height: 118,
+        pins: [
+          { id: '1', label: '1 馬達線圈端 A', x: 30, y: 108 },
+          { id: '2', label: '2 馬達線圈端 B', x: 70, y: 108 }
+        ],
+        defaultState: () => ({ powered: false }),
+        renderSVG(state) {
+          const on = state.powered;
+          return `
+            <svg viewBox="0 0 100 118" class="w-full h-full overflow-visible">
+              <!-- 底座與支柱 -->
+              <rect x="44" y="80" width="12" height="16" fill="#64748B"/>
+              <rect x="22" y="94" width="56" height="12" rx="4" fill="#334155" stroke="#1E293B" stroke-width="1.4"/>
+              <!-- 風扇護網外框 -->
+              <circle cx="50" cy="52" r="34" fill="#F8FAFC" stroke="#475569" stroke-width="2.2"/>
+              <circle cx="50" cy="52" r="28" fill="none" stroke="#CBD5E1" stroke-width="1"/>
+              <!-- 三片扇葉（通電時旋轉） -->
+              <g class="${on ? 'fan-spinning' : ''}">
+                <ellipse cx="50" cy="34" rx="7" ry="15" fill="${on ? '#38BDF8' : '#94A3B8'}" opacity="0.85"/>
+                <ellipse cx="65" cy="61" rx="7" ry="15" transform="rotate(120 65 61)" fill="${on ? '#38BDF8' : '#94A3B8'}" opacity="0.85"/>
+                <ellipse cx="35" cy="61" rx="7" ry="15" transform="rotate(240 35 61)" fill="${on ? '#38BDF8' : '#94A3B8'}" opacity="0.85"/>
+                <circle cx="50" cy="52" r="6" fill="#1E293B"/>
+              </g>
+              <text x="50" y="13" text-anchor="middle" fill="${on ? '#0284C7' : '#64748B'}" font-size="8" font-weight="700">${on ? '🌀 運轉中' : '110V 電風扇'}</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 11. 電視機 (Television) ---------------- */
+      tv: {
+        name: '電視機 (110V)',
+        shortName: '電視機',
+        category: 'loads',
+        width: 124,
+        height: 104,
+        pins: [
+          { id: '1', label: '1 電源輸入端 A', x: 38, y: 94 },
+          { id: '2', label: '2 電源輸入端 B', x: 86, y: 94 }
+        ],
+        defaultState: () => ({ powered: false }),
+        renderSVG(state) {
+          const on = state.powered;
+          return `
+            <svg viewBox="0 0 124 104" class="w-full h-full overflow-visible">
+              <!-- 電視底座 -->
+              <rect x="54" y="72" width="16" height="12" fill="#475569"/>
+              <rect x="34" y="82" width="56" height="7" rx="3" fill="#334155"/>
+              <!-- 電視外框 -->
+              <rect x="10" y="10" width="104" height="64" rx="5" fill="#1E293B" stroke="#0F172A" stroke-width="2"/>
+              <!-- 螢幕畫面 -->
+              <rect x="15" y="15" width="94" height="52" rx="2" fill="${on ? '#0EA5E9' : '#0F172A'}"/>
+              ${on ? `
+                <!-- 通電開機彩色測試畫面 -->
+                <rect x="15" y="15" width="18" height="38" fill="#FACC15"/>
+                <rect x="33" y="15" width="19" height="38" fill="#22D3EE"/>
+                <rect x="52" y="15" width="19" height="38" fill="#4ADE80"/>
+                <rect x="71" y="15" width="19" height="38" fill="#F472B6"/>
+                <rect x="90" y="15" width="19" height="38" fill="#EF4444"/>
+                <rect x="15" y="53" width="94" height="14" fill="#1E293B"/>
+                <text x="62" y="63" text-anchor="middle" fill="#F8FAFC" font-size="8" font-weight="700">CH-01 節目播放中</text>
+              ` : `
+                <text x="62" y="44" text-anchor="middle" fill="#475569" font-size="8.5" font-weight="700">NO SIGNAL</text>
+              `}
+              <!-- 電源指示燈 -->
+              <circle cx="104" cy="70" r="2.2" fill="${on ? '#22C55E' : '#EF4444'}"/>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 12. 110V 雙孔插座 (Outlet) ---------------- */
+      outlet: {
+        name: '110V 插座 (Outlet)',
+        shortName: '110V 插座',
+        category: 'loads',
+        width: 84,
+        height: 106,
+        pins: [
+          { id: 'N', label: 'N 中性線端 (左側長孔)', x: 24, y: 96 },
+          { id: 'L', label: 'L 火線端 (右側短孔)', x: 60, y: 96 }
+        ],
+        defaultState: () => ({ powered: false }),
+        renderSVG(state) {
+          const on = state.powered;
+          return `
+            <svg viewBox="0 0 84 106" class="w-full h-full overflow-visible">
+              <!-- 牆面蓋板 -->
+              <rect x="10" y="10" width="64" height="78" rx="6" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.8"/>
+              <rect x="18" y="18" width="48" height="62" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+              <!-- 插座插孔（左長孔 N、右短孔 L） -->
+              <circle cx="42" cy="48" r="17" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.2"/>
+              <rect x="33" y="39" width="3.5" height="18" rx="1" fill="#1E293B"/>
+              <rect x="47.5" y="41" width="3.5" height="14" rx="1" fill="#1E293B"/>
+              <!-- 驗電指示燈 -->
+              <circle cx="42" cy="24" r="3" fill="${on ? '#22C55E' : '#CBD5E1'}"/>
+              <text x="42" y="74" text-anchor="middle" fill="${on ? '#15803D' : '#64748B'}" font-size="7.5" font-weight="700">${on ? '110V 正常' : 'AC 110V'}</text>
+              <text x="20" y="99" text-anchor="middle" fill="#475569" font-size="7.5" font-weight="700">N(長)</text>
+              <text x="64" y="99" text-anchor="middle" fill="#DC2626" font-size="7.5" font-weight="700">L(短)</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 13. 配電管：直管 (僅可調整長短，不可變粗) ---------------- */
+      pipe_straight: {
+        name: '配電直管 (PVC)',
+        shortName: '直管',
+        category: 'conduits',
+        isPipe: true,
+        lengthAdjustable: true, // 標記僅可調整長度、不可縮放粗細
+        width: 128,
+        height: 32,
+        pins: [],
+        getPorts(length = 128) {
+          return [
+            { id: 'P0', x: 0, y: 16, dx: -1, dy: 0 },
+            { id: 'P1', x: length, y: 16, dx: 1, dy: 0 }
+          ];
+        },
+        defaultState: () => ({}),
+        renderSVG(state, comp) {
+          const w = (comp && comp.length) ? comp.length : 128;
+          return `
+            <svg viewBox="0 0 ${w} 32" class="w-full h-full overflow-visible">
+              <defs>
+                <linearGradient id="pvcBodyH" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#94A3B8"/>
+                  <stop offset="28%" stop-color="#E2E8F0"/>
+                  <stop offset="55%" stop-color="#F1F5F9"/>
+                  <stop offset="100%" stop-color="#64748B"/>
+                </linearGradient>
+              </defs>
+              <!-- 完整點擊感應區，確保管內已有導線時仍可輕鬆點擊 -->
+              <rect x="0" y="0" width="${w}" height="32" fill="transparent"/>
+              <!-- 管身主體（固定管徑 24px） -->
+              <rect x="4" y="4" width="${Math.max(8, w - 8)}" height="24" rx="2" fill="url(#pvcBodyH)" fill-opacity="0.78" stroke="#475569" stroke-width="1.6"/>
+              <!-- 管內中心走線透視槽 -->
+              <rect x="6" y="10" width="${Math.max(4, w - 12)}" height="12" fill="#FFFFFF" fill-opacity="0.45"/>
+              <!-- 左右兩端 PVC 承口接頭 -->
+              <rect x="0" y="2" width="8" height="28" rx="2" fill="#CBD5E1" stroke="#475569" stroke-width="1.5"/>
+              <rect x="${w - 8}" y="2" width="8" height="28" rx="2" fill="#CBD5E1" stroke="#475569" stroke-width="1.5"/>
+              <!-- 管口中心連接指示點 -->
+              <circle cx="0" cy="16" r="2.2" fill="#0284C7" opacity="0.65"/>
+              <circle cx="${w}" cy="16" r="2.2" fill="#0284C7" opacity="0.65"/>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 14. 配電管：三接頭管 (三通管) ---------------- */
+      pipe_tee: {
+        name: '三接頭管 (三通管)',
+        shortName: '三通管',
+        category: 'conduits',
+        isPipe: true,
+        width: 64,
+        height: 64,
+        pins: [],
+        getPorts() {
+          return [
+            { id: 'P0', x: 0, y: 32, dx: -1, dy: 0 },
+            { id: 'P1', x: 64, y: 32, dx: 1, dy: 0 },
+            { id: 'P2', x: 32, y: 64, dx: 0, dy: 1 }
+          ];
+        },
+        defaultState: () => ({}),
+        renderSVG() {
+          return `
+            <svg viewBox="0 0 64 64" class="w-full h-full overflow-visible">
+              <rect x="0" y="0" width="64" height="64" fill="transparent"/>
+              <!-- T 型管身 -->
+              <path d="M4 20 H60 V44 H44 V60 H20 V44 H4 Z" fill="#CBD5E1" fill-opacity="0.82" stroke="#475569" stroke-width="1.6" stroke-linejoin="round"/>
+              <!-- 內部透視通道 -->
+              <path d="M6 26 H58 V38 H38 V58 H26 V38 H6 Z" fill="#FFFFFF" fill-opacity="0.45"/>
+              <!-- 三端承口接頭 -->
+              <rect x="0" y="18" width="8" height="28" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <rect x="56" y="18" width="8" height="28" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <rect x="18" y="56" width="28" height="8" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <circle cx="0" cy="32" r="2.2" fill="#0284C7" opacity="0.65"/>
+              <circle cx="64" cy="32" r="2.2" fill="#0284C7" opacity="0.65"/>
+              <circle cx="32" cy="64" r="2.2" fill="#0284C7" opacity="0.65"/>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 15. 配電管：四接頭管 (四通管) ---------------- */
+      pipe_cross: {
+        name: '四接頭管 (四通管)',
+        shortName: '四通管',
+        category: 'conduits',
+        isPipe: true,
+        width: 64,
+        height: 64,
+        pins: [],
+        getPorts() {
+          return [
+            { id: 'P0', x: 0, y: 32, dx: -1, dy: 0 },
+            { id: 'P1', x: 64, y: 32, dx: 1, dy: 0 },
+            { id: 'P2', x: 32, y: 0, dx: 0, dy: -1 },
+            { id: 'P3', x: 32, y: 64, dx: 0, dy: 1 }
+          ];
+        },
+        defaultState: () => ({}),
+        renderSVG() {
+          return `
+            <svg viewBox="0 0 64 64" class="w-full h-full overflow-visible">
+              <rect x="0" y="0" width="64" height="64" fill="transparent"/>
+              <!-- 十字型管身 -->
+              <path d="M20 4 H44 V20 H60 V44 H44 V60 H20 V44 H4 V20 H20 Z" fill="#CBD5E1" fill-opacity="0.82" stroke="#475569" stroke-width="1.6" stroke-linejoin="round"/>
+              <!-- 內部透視通道 -->
+              <path d="M26 6 H38 V26 H58 V38 H38 V58 H26 V38 H6 V26 H26 Z" fill="#FFFFFF" fill-opacity="0.45"/>
+              <!-- 四端承口接頭 -->
+              <rect x="0" y="18" width="8" height="28" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <rect x="56" y="18" width="8" height="28" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <rect x="18" y="0" width="28" height="8" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <rect x="18" y="56" width="28" height="8" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <circle cx="0" cy="32" r="2.2" fill="#0284C7" opacity="0.65"/>
+              <circle cx="64" cy="32" r="2.2" fill="#0284C7" opacity="0.65"/>
+              <circle cx="32" cy="0" r="2.2" fill="#0284C7" opacity="0.65"/>
+              <circle cx="32" cy="64" r="2.2" fill="#0284C7" opacity="0.65"/>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 16. 配電管：45度彎頭管 ---------------- */
+      pipe_elbow45: {
+        name: '45度彎頭管',
+        shortName: '45° 彎頭',
+        category: 'conduits',
+        isPipe: true,
+        width: 64,
+        height: 64,
+        pins: [],
+        getPorts() {
+          // 中心 (32, 32)，左側 (0, 32) 往右下 45° 延伸 32px -> (54.63, 54.63)
+          return [
+            { id: 'P0', x: 0, y: 32, dx: -1, dy: 0 },
+            { id: 'P1', x: 54.63, y: 54.63, dx: Math.SQRT1_2, dy: Math.SQRT1_2 }
+          ];
+        },
+        defaultState: () => ({}),
+        renderSVG() {
+          return `
+            <svg viewBox="0 0 64 64" class="w-full h-full overflow-visible">
+              <rect x="0" y="0" width="64" height="64" fill="transparent"/>
+              <!-- 45度管體外框與內填 -->
+              <path d="M 4 32 L 32 32 L 51.8 51.8" fill="none" stroke="#475569" stroke-width="27" stroke-linejoin="round" stroke-linecap="butt"/>
+              <path d="M 4 32 L 32 32 L 51.8 51.8" fill="none" stroke="#CBD5E1" stroke-opacity="0.86" stroke-width="23.5" stroke-linejoin="round" stroke-linecap="butt"/>
+              <path d="M 5 32 L 32 32 L 51.8 51.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="11" stroke-linejoin="round" stroke-linecap="butt"/>
+              <!-- 左端承口 -->
+              <rect x="0" y="18" width="8" height="28" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <!-- 45度端承口 -->
+              <g transform="translate(54.63, 54.63) rotate(45)">
+                <rect x="-8" y="-14" width="8" height="28" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              </g>
+              <circle cx="0" cy="32" r="2.2" fill="#0284C7" opacity="0.65"/>
+              <circle cx="54.63" cy="54.63" r="2.2" fill="#0284C7" opacity="0.65"/>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 17. 配電管：90度彎頭管 ---------------- */
+      pipe_elbow90: {
+        name: '90度彎頭管',
+        shortName: '90° 彎頭',
+        category: 'conduits',
+        isPipe: true,
+        width: 64,
+        height: 64,
+        pins: [],
+        getPorts() {
+          return [
+            { id: 'P0', x: 0, y: 32, dx: -1, dy: 0 },
+            { id: 'P1', x: 32, y: 64, dx: 0, dy: 1 }
+          ];
+        },
+        defaultState: () => ({}),
+        renderSVG() {
+          return `
+            <svg viewBox="0 0 64 64" class="w-full h-full overflow-visible">
+              <rect x="0" y="0" width="64" height="64" fill="transparent"/>
+              <!-- 90度圓弧管體 -->
+              <path d="M 4 32 Q 32 32 32 60" fill="none" stroke="#475569" stroke-width="27" stroke-linecap="butt"/>
+              <path d="M 4 32 Q 32 32 32 60" fill="none" stroke="#CBD5E1" stroke-opacity="0.86" stroke-width="23.5" stroke-linecap="butt"/>
+              <path d="M 5 32 Q 32 32 32 59" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="11" stroke-linecap="butt"/>
+              <!-- 兩端承口 -->
+              <rect x="0" y="18" width="8" height="28" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <rect x="18" y="56" width="28" height="8" rx="2" fill="#E2E8F0" stroke="#475569" stroke-width="1.5"/>
+              <circle cx="0" cy="32" r="2.2" fill="#0284C7" opacity="0.65"/>
+              <circle cx="32" cy="64" r="2.2" fill="#0284C7" opacity="0.65"/>
+            </svg>
+          `;
+        }
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 3. 全域應用程式狀態 (AppState) 與 DOM 元素快取 (els)
+     * =========================================================================
+     */
+    const AppState = {
+      components: [],
+      wires: [],
+      sceneImages: [],         // 使用者匯入的情境 PNG 底圖清單
+      nextId: 1,
+      activeWireColor: 'live_red',
+      powerOn: false,
+      showLiveOverlay: true,
+      selectedCompId: null,
+      selectedWireId: null,
+      selectedImageId: null,   // 目前選取的情境圖片 ID
+      wiringStart: null,       // { compId, pinId }
+      wiringViaPipes: [],      // 配線途中點選的配電管 ID 陣列
+      liveNodes: new Set(),
+      neutralNodes: new Set(),
+      zoom: 1,                 // 畫布縮放比例 (0.4 ~ 2.0)
+      panX: 0,                 // 畫布水平平移量 (px)
+      panY: 0                  // 畫布垂直平移量 (px)
+    };
+
+    const ZOOM_MIN = 0.4;
+    const ZOOM_MAX = 2.0;
+    const ZOOM_STEP = 0.15;
+
+    const els = {
+      library: document.getElementById('component-library'),
+      viewport: document.getElementById('canvas-viewport'),
+      world: document.getElementById('canvas-world'),
+      sceneImageLayer: document.getElementById('scene-image-layer'),
+      sceneImgInput: document.getElementById('scene-img-input'),
+      pipesLayer: document.getElementById('pipes-layer'),
+      wireSvg: document.getElementById('wire-svg-layer'),
+      compLayer: document.getElementById('components-layer'),
+      emptyHint: document.getElementById('empty-hint'),
+      toolbar: document.getElementById('comp-toolbar'),
+      tbName: document.getElementById('toolbar-comp-name'),
+      tbRotateLabel: document.getElementById('tb-rotate-label'),
+      tbScaleGroup: document.getElementById('tb-scale-group'),
+      tbScaleDown: document.getElementById('tb-scale-down'),
+      tbScaleUp: document.getElementById('tb-scale-up'),
+      tbScaleVal: document.getElementById('tb-scale-val'),
+      tbUngroup: document.getElementById('tb-ungroup'),
+      imgToolbar: document.getElementById('img-toolbar'),
+      imgTbName: document.getElementById('img-tb-name'),
+      imgTbScaleDown: document.getElementById('img-tb-scale-down'),
+      imgTbScaleVal: document.getElementById('img-tb-scale-val'),
+      imgTbScaleUp: document.getElementById('img-tb-scale-up'),
+      imgTbOpacity: document.getElementById('img-tb-opacity'),
+      imgTbLock: document.getElementById('img-tb-lock'),
+      imgTbDelete: document.getElementById('img-tb-delete'),
+      pinTooltip: document.getElementById('pin-tooltip'),
+      statusText: document.getElementById('status-text'),
+      wireBadge: document.getElementById('current-wire-badge'),
+      powerBtn: document.getElementById('btn-power-toggle'),
+      powerLed: document.getElementById('power-led'),
+      powerBtnText: document.getElementById('power-btn-text'),
+      presetSelect: document.getElementById('preset-select'),
+      saveFileBtn: document.getElementById('btn-save-file'),
+      loadFileBtn: document.getElementById('btn-load-file'),
+      fileLoadInput: document.getElementById('file-load-input'),
+      zoomOutBtn: document.getElementById('btn-zoom-out'),
+      zoomInBtn: document.getElementById('btn-zoom-in'),
+      zoomResetBtn: document.getElementById('btn-zoom-reset'),
+      zoomFitBtn: document.getElementById('btn-zoom-fit')
+    };
+
+    /**
+     * =========================================================================
+     * 3.5 畫布縮放 (Zoom) 與平移 (Pan) 座標轉換引擎
+     * =========================================================================
+     */
+    // 將螢幕游標座標轉換為畫布世界座標
+    function screenToWorld(clientX, clientY) {
+      const rect = els.viewport.getBoundingClientRect();
+      return {
+        x: (clientX - rect.left - AppState.panX) / AppState.zoom,
+        y: (clientY - rect.top - AppState.panY) / AppState.zoom
+      };
+    }
+
+    // 套用目前的縮放與平移變換至畫布容器與 CAD 背景網格
+    function applyCanvasTransform() {
+      const z = AppState.zoom;
+      els.world.style.transform = `translate(${AppState.panX}px, ${AppState.panY}px) scale(${z})`;
+
+      // 同步縮放與平移 CAD 細網格 (16px) 與主網格 (80px)
+      const minor = 16 * z;
+      const major = 80 * z;
+      els.viewport.style.backgroundSize = `${minor}px ${minor}px, ${minor}px ${minor}px, ${major}px ${major}px, ${major}px ${major}px`;
+      els.viewport.style.backgroundPosition = `${AppState.panX}px ${AppState.panY}px`;
+
+      // 更新右下角縮放百分比顯示
+      els.zoomResetBtn.textContent = `${Math.round(z * 100)}%`;
+
+      // 同步更新浮動元件與情境圖片工具列位置
+      updateFloatingToolbar();
+      updateImageToolbar();
+    }
+
+    // 以視窗內指定點 (vx, vy) 為焦點進行縮放，維持游標所指的世界座標不漂移
+    function zoomAtViewportPoint(targetZoom, vx, vy) {
+      const clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, +targetZoom.toFixed(2)));
+      if (Math.abs(clamped - AppState.zoom) < 0.001) return;
+
+      const worldX = (vx - AppState.panX) / AppState.zoom;
+      const worldY = (vy - AppState.panY) / AppState.zoom;
+
+      AppState.zoom = clamped;
+      AppState.panX = vx - worldX * AppState.zoom;
+      AppState.panY = vy - worldY * AppState.zoom;
+
+      applyCanvasTransform();
+    }
+
+    // 以畫布中心點為基準放大或縮小
+    function zoomByStep(delta) {
+      const rect = els.viewport.getBoundingClientRect();
+      zoomAtViewportPoint(AppState.zoom + delta, rect.width / 2, rect.height / 2);
+    }
+
+    // 重設視角為 100% 且回到原點
+    function resetCanvasView() {
+      AppState.zoom = 1;
+      AppState.panX = 0;
+      AppState.panY = 0;
+      applyCanvasTransform();
+    }
+
+    // 自動計算所有元件邊界並縮放置中顯示
+    function fitCanvasToContent() {
+      if (AppState.components.length === 0 && AppState.sceneImages.length === 0) {
+        resetCanvasView();
+        setStatus('畫布已重設為 100% 原始視角');
+        return;
+      }
+
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const comp of AppState.components) {
+        const box = getComponentBBox(comp);
+        minX = Math.min(minX, box.left);
+        minY = Math.min(minY, box.top);
+        maxX = Math.max(maxX, box.right);
+        maxY = Math.max(maxY, box.bottom);
+      }
+      for (const img of AppState.sceneImages) {
+        minX = Math.min(minX, img.x);
+        minY = Math.min(minY, img.y);
+        maxX = Math.max(maxX, img.x + img.width * img.scale);
+        maxY = Math.max(maxY, img.y + img.height * img.scale);
+      }
+
+      const rect = els.viewport.getBoundingClientRect();
+      const pad = 72;
+      const contentW = Math.max(120, maxX - minX);
+      const contentH = Math.max(120, maxY - minY);
+      const scaleX = (rect.width - pad * 2) / contentW;
+      const scaleY = (rect.height - pad * 2) / contentH;
+      const bestZoom = Math.max(ZOOM_MIN, Math.min(1.25, Math.min(scaleX, scaleY)));
+
+      AppState.zoom = +bestZoom.toFixed(2);
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      AppState.panX = rect.width / 2 - cx * AppState.zoom;
+      AppState.panY = rect.height / 2 - cy * AppState.zoom;
+      applyCanvasTransform();
+      setStatus(`已自動調整視角至 ${Math.round(AppState.zoom * 100)}% 並置中所有元件`);
+    }
+
+    /**
+     * =========================================================================
+     * 4. 自訂對話框 (showModal) 與狀態提示列 (setStatus)
+     * =========================================================================
+     */
+    function showModal({
+      title = '確認視窗',
+      subtitle = '系統提示',
+      message = '',
+      type = 'info',
+      showCancel = true,
+      confirmText = '確定',
+      cancelText = '取消',
+      onConfirm = null
+    }) {
+      const modal = document.getElementById('custom-modal');
+      const iconEl = document.getElementById('modal-icon');
+      const titleEl = document.getElementById('modal-title');
+      const subtitleEl = document.getElementById('modal-subtitle');
+      const bodyEl = document.getElementById('modal-body');
+      const btnCancel = document.getElementById('modal-btn-cancel');
+      const btnConfirm = document.getElementById('modal-btn-confirm');
+
+      titleEl.textContent = title;
+      subtitleEl.textContent = subtitle;
+      bodyEl.innerHTML = message;
+
+      if (type === 'danger') {
+        iconEl.className = 'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-rose-100 text-rose-600';
+        iconEl.innerHTML = `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`;
+        btnConfirm.className = 'px-4 py-2 rounded-lg text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 transition shadow-sm';
+      } else {
+        iconEl.className = 'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-blue-100 text-blue-600';
+        iconEl.innerHTML = `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+        btnConfirm.className = 'px-4 py-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition shadow-sm';
+      }
+
+      btnConfirm.textContent = confirmText;
+      btnCancel.textContent = cancelText;
+      btnCancel.style.display = showCancel ? 'inline-block' : 'none';
+
+      modal.classList.remove('hidden');
+
+      const close = () => modal.classList.add('hidden');
+      btnCancel.onclick = close;
+      btnConfirm.onclick = () => {
+        close();
+        if (onConfirm) onConfirm();
+      };
+    }
+
+    function setStatus(msg) {
+      els.statusText.textContent = msg;
+    }
+
+    /**
+     * =========================================================================
+     * 5. 幾何座標轉換：計算端子與配電管管口在畫布中的精確世界座標
+     *    支援元件的 任意位置、旋轉 (含 45°/90°)、水平翻轉、縮放 與 直管動態長度
+     * =========================================================================
+     */
+    function getCompSize(comp) {
+      const def = COMPONENT_DEFS[comp.type];
+      return {
+        width: (def.lengthAdjustable && comp.length) ? comp.length : def.width,
+        height: def.height
+      };
+    }
+
+    function localPointToWorld(comp, lx, ly) {
+      const { width, height } = getCompSize(comp);
+      const cx = width / 2;
+      const cy = height / 2;
+      let dx = lx - cx;
+      let dy = ly - cy;
+      if (comp.flipX) dx = -dx;
+      dx *= comp.scale;
+      dy *= comp.scale;
+      const rad = (comp.rotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      return {
+        x: comp.x + cx + (dx * cos - dy * sin),
+        y: comp.y + cy + (dx * sin + dy * cos)
+      };
+    }
+
+    function localDirToWorld(comp, vx, vy) {
+      let dx = comp.flipX ? -vx : vx;
+      let dy = vy;
+      const rad = (comp.rotation * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      return {
+        dx: dx * cos - dy * sin,
+        dy: dx * sin + dy * cos
+      };
+    }
+
+    function getPipeWorldPorts(comp) {
+      const def = COMPONENT_DEFS[comp.type];
+      if (!def || !def.isPipe || !def.getPorts) return [];
+      const ports = def.getPorts(comp.length || def.width);
+      return ports.map(p => {
+        const pos = localPointToWorld(comp, p.x, p.y);
+        const dir = localDirToWorld(comp, p.dx, p.dy);
+        return { id: p.id, x: pos.x, y: pos.y, dx: dir.dx, dy: dir.dy };
+      });
+    }
+
+    function getPipeWorldCenter(comp) {
+      const { width, height } = getCompSize(comp);
+      return localPointToWorld(comp, width / 2, height / 2);
+    }
+
+    function getTerminalWorldPos(comp, pinId) {
+      const def = COMPONENT_DEFS[comp.type];
+      const pin = def.pins.find(p => p.id === pinId);
+      if (!pin) return { x: comp.x, y: comp.y };
+      return localPointToWorld(comp, pin.x, pin.y);
+    }
+
+    /**
+     * 計算元件變形後的包圍盒 (Bounding Box)，支援任意角度旋轉
+     */
+    function getComponentBBox(comp) {
+      const { width, height } = getCompSize(comp);
+      const corners = [
+        localPointToWorld(comp, 0, 0),
+        localPointToWorld(comp, width, 0),
+        localPointToWorld(comp, width, height),
+        localPointToWorld(comp, 0, height)
+      ];
+      return {
+        left: Math.min(...corners.map(c => c.x)),
+        right: Math.max(...corners.map(c => c.x)),
+        top: Math.min(...corners.map(c => c.y)),
+        bottom: Math.max(...corners.map(c => c.y))
+      };
+    }
+
+    /**
+     * 配電管自動磁吸與自動群組函式：
+     * 當拖曳的配電管（或管路群組）的管口靠近其他配電管的對應管口時，
+     * 自動精準對齊並將相連的配電管合併為同一群組 (groupId)
+     */
+    function trySnapAndGroupPipes(draggedComps) {
+      const draggedIds = new Set(draggedComps.map(c => c.id));
+      const otherPipes = AppState.components.filter(
+        c => COMPONENT_DEFS[c.type].isPipe && !draggedIds.has(c.id)
+      );
+      if (otherPipes.length === 0) return false;
+
+      const SNAP_DIST = 26;
+      let bestMatch = null;
+
+      for (const p1 of draggedComps) {
+        if (!COMPONENT_DEFS[p1.type].isPipe) continue;
+        const ports1 = getPipeWorldPorts(p1);
+        for (const p2 of otherPipes) {
+          const ports2 = getPipeWorldPorts(p2);
+          for (const pt1 of ports1) {
+            for (const pt2 of ports2) {
+              const dist = Math.hypot(pt1.x - pt2.x, pt1.y - pt2.y);
+              if (dist > SNAP_DIST) continue;
+              // 檢查兩管口方向是否大致相對（避免兩條平行管側面誤吸）
+              const dot = pt1.dx * pt2.dx + pt1.dy * pt2.dy;
+              if (dot > -0.55) continue;
+              if (!bestMatch || dist < bestMatch.dist) {
+                bestMatch = { p1, p2, pt1, pt2, dist };
+              }
+            }
+          }
+        }
+      }
+
+      if (!bestMatch) return false;
+
+      // 1. 磁吸對齊：將整個拖曳中的管組平移至精準對接
+      const dx = bestMatch.pt2.x - bestMatch.pt1.x;
+      const dy = bestMatch.pt2.y - bestMatch.pt1.y;
+      draggedComps.forEach(c => {
+        c.x += dx;
+        c.y += dy;
+      });
+
+      // 2. 合併所有實際相連的配電管群組 (包含多管口同時接合的情況)
+      const targetGroupId = bestMatch.p2.groupId || bestMatch.p1.groupId || `grp_${AppState.nextId++}`;
+      const oldGroupIds = new Set();
+      draggedComps.forEach(c => { if (c.groupId) oldGroupIds.add(c.groupId); });
+      if (bestMatch.p2.groupId) oldGroupIds.add(bestMatch.p2.groupId);
+
+      // 掃描所有與 draggedComps 管口接觸的外部管件，一併納入同群組
+      const newlyConnectedGroups = new Set([bestMatch.p2.id]);
+      for (const p1 of draggedComps) {
+        const ports1 = getPipeWorldPorts(p1);
+        for (const p2 of otherPipes) {
+          const ports2 = getPipeWorldPorts(p2);
+          for (const pt1 of ports1) {
+            for (const pt2 of ports2) {
+              if (Math.hypot(pt1.x - pt2.x, pt1.y - pt2.y) <= 8) {
+                newlyConnectedGroups.add(p2.id);
+                if (p2.groupId) oldGroupIds.add(p2.groupId);
+              }
+            }
+          }
+        }
+      }
+
+      AppState.components.forEach(c => {
+        if (
+          draggedIds.has(c.id) ||
+          newlyConnectedGroups.has(c.id) ||
+          (c.groupId && oldGroupIds.has(c.groupId))
+        ) {
+          c.groupId = targetGroupId;
+        }
+      });
+
+      SoundFX.click();
+      setStatus('🔗 配電管已自動對接並組成群組！拖曳任一管段即可整體移動');
+      return true;
+    }
+
+    /**
+     * 找出與指定配電管相連的所有配電管 ID 集合（含同一 groupId 以及管口實際相接的管件）
+     */
+    function getConnectedPipeIds(seedPipeId) {
+      const pipes = AppState.components.filter(c => COMPONENT_DEFS[c.type].isPipe);
+      const seed = pipes.find(p => p.id === seedPipeId);
+      if (!seed) return [];
+
+      const visited = new Set([seedPipeId]);
+      const queue = [seed];
+      const portCache = new Map(pipes.map(p => [p.id, getPipeWorldPorts(p)]));
+
+      while (queue.length > 0) {
+        const cur = queue.shift();
+        const curPorts = portCache.get(cur.id) || [];
+
+        for (const other of pipes) {
+          if (visited.has(other.id)) continue;
+          // 條件 1：屬於同一個已合併的管路群組
+          let connected = Boolean(cur.groupId && other.groupId && cur.groupId === other.groupId);
+          // 條件 2：任一管口與另一支管件的管口相接（距離 <= 12px）
+          if (!connected) {
+            const otherPorts = portCache.get(other.id) || [];
+            for (const pt1 of curPorts) {
+              for (const pt2 of otherPorts) {
+                if (Math.hypot(pt1.x - pt2.x, pt1.y - pt2.y) <= 12) {
+                  connected = true;
+                  break;
+                }
+              }
+              if (connected) break;
+            }
+          }
+          if (connected) {
+            visited.add(other.id);
+            queue.push(other);
+          }
+        }
+      }
+
+      return Array.from(visited);
+    }
+
+    /**
+     * =========================================================================
+     * 6. 智慧自動直角布線引擎 (A* Orthogonal Routing + 配電管路徑引導 + 平行防重疊)
+     * =========================================================================
+     */
+    const GRID_SIZE = 16;   // 尋路網格大小 (px)
+    const LANE_GAP = 5.2;   // 多條平行導線錯開間距 (px，可讓多條導線整齊並排於配電管內)
+
+    /**
+     * 建立畫布上所有配電管的中心線拓樸圖 (Conduit Graph)
+     * 讓導線能沿著已相連的直管、三通、四通與 45°/90° 彎頭內部走線
+     */
+    function buildConduitGraph() {
+      const nodes = new Map(); // key -> { x, y, dx, dy, pipeId, portId, isCenter }
+      const adj = new Map();   // key -> Array<{ to, weight }>
+
+      const addNode = (key, data) => {
+        nodes.set(key, data);
+        if (!adj.has(key)) adj.set(key, []);
+      };
+      const addEdge = (u, v, weight) => {
+        adj.get(u).push({ to: v, weight });
+        adj.get(v).push({ to: u, weight });
+      };
+
+      const pipes = AppState.components.filter(c => COMPONENT_DEFS[c.type].isPipe);
+      const allPorts = [];
+
+      for (const p of pipes) {
+        const center = getPipeWorldCenter(p);
+        const cKey = `${p.id}:C`;
+        addNode(cKey, { x: center.x, y: center.y, dx: 0, dy: 0, pipeId: p.id, portId: null, isCenter: true });
+
+        const ports = getPipeWorldPorts(p);
+        for (const pt of ports) {
+          const pKey = `${p.id}:${pt.id}`;
+          addNode(pKey, { x: pt.x, y: pt.y, dx: pt.dx, dy: pt.dy, pipeId: p.id, portId: pt.id, isCenter: false });
+          const dist = Math.hypot(pt.x - center.x, pt.y - center.y);
+          addEdge(pKey, cKey, dist);
+          allPorts.push({ key: pKey, pipeId: p.id, x: pt.x, y: pt.y });
+        }
+      }
+
+      // 連接不同配電管之間已對接（距離 <= 12px）的管口
+      for (let i = 0; i < allPorts.length; i++) {
+        for (let j = i + 1; j < allPorts.length; j++) {
+          const a = allPorts[i];
+          const b = allPorts[j];
+          if (a.pipeId === b.pipeId) continue;
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          if (dist <= 12) {
+            addEdge(a.key, b.key, 0.1);
+          }
+        }
+      }
+
+      return { nodes, adj };
+    }
+
+    /**
+     * 計算管口外側的直線引導點（優先取 16px，若靠近元件則退為 8px，確保導線沿管口軸線筆直進出）
+     */
+    function getPortApproachPoint(portNode, baseGrid, cols, rows) {
+      for (const dist of [GRID_SIZE, GRID_SIZE / 2]) {
+        const ax = portNode.x + (portNode.dx || 0) * dist;
+        const ay = portNode.y + (portNode.dy || 0) * dist;
+        const c = Math.round(ax / GRID_SIZE);
+        const r = Math.round(ay / GRID_SIZE);
+        if (c >= 0 && c < cols && r >= 0 && r < rows && baseGrid[r * cols + c] === 0) {
+          return { x: ax, y: ay };
+        }
+      }
+      return { x: portNode.x, y: portNode.y };
+    }
+
+    /**
+     * 從指定配電管中心點出發，以 BFS 找出整條連通配電管網路中所有的管口鍵值
+     */
+    function getReachablePipePorts(conduitGraph, seedPipeId) {
+      const startKey = `${seedPipeId}:C`;
+      if (!conduitGraph.nodes.has(startKey)) return [];
+      const visited = new Set([startKey]);
+      const queue = [startKey];
+      const ports = [];
+
+      while (queue.length > 0) {
+        const cur = queue.shift();
+        const node = conduitGraph.nodes.get(cur);
+        if (node && !node.isCenter) ports.push(cur);
+        for (const edge of (conduitGraph.adj.get(cur) || [])) {
+          if (!visited.has(edge.to)) {
+            visited.add(edge.to);
+            queue.push(edge.to);
+          }
+        }
+      }
+      return ports;
+    }
+
+    /**
+     * 在配電管中心線拓樸圖中以 Dijkstra 搜尋入口至出口的最短路徑
+     */
+    function findConduitShortestPath(conduitGraph, startKey, endKey) {
+      if (!conduitGraph.nodes.has(startKey) || !conduitGraph.nodes.has(endKey)) return null;
+      const dist = new Map([[startKey, 0]]);
+      const prev = new Map();
+      const unvisited = new Set(conduitGraph.nodes.keys());
+
+      while (unvisited.size > 0) {
+        let u = null;
+        let minDist = Infinity;
+        for (const k of unvisited) {
+          const d = dist.has(k) ? dist.get(k) : Infinity;
+          if (d < minDist) {
+            minDist = d;
+            u = k;
+          }
+        }
+        if (u === null || minDist === Infinity) break;
+        if (u === endKey) break;
+        unvisited.delete(u);
+
+        for (const edge of (conduitGraph.adj.get(u) || [])) {
+          if (!unvisited.has(edge.to)) continue;
+          const alt = minDist + edge.weight;
+          if (alt < (dist.has(edge.to) ? dist.get(edge.to) : Infinity)) {
+            dist.set(edge.to, alt);
+            prev.set(edge.to, u);
+          }
+        }
+      }
+
+      if (!dist.has(endKey)) return null;
+      const pts = [];
+      let cur = endKey;
+      while (cur !== undefined) {
+        const n = conduitGraph.nodes.get(cur);
+        pts.push({ x: n.x, y: n.y });
+        cur = prev.get(cur);
+      }
+      pts.reverse();
+      return { distance: dist.get(endKey), pts };
+    }
+
+    /**
+     * 簡化折線點列：移除重複點與共線中繼點（支援水平、垂直與 45° 斜管）
+     */
+    function simplifyOrthogonalPoints(points) {
+      if (!points || points.length <= 2) return points || [];
+      const dedup = [points[0]];
+      for (let i = 1; i < points.length; i++) {
+        const prev = dedup[dedup.length - 1];
+        if (Math.hypot(points[i].x - prev.x, points[i].y - prev.y) > 0.5) {
+          dedup.push({ x: points[i].x, y: points[i].y });
+        }
+      }
+      if (dedup.length <= 2) return dedup;
+
+      const out = [dedup[0]];
+      for (let i = 1; i < dedup.length - 1; i++) {
+        const a = out[out.length - 1];
+        const b = dedup[i];
+        const c = dedup[i + 1];
+        const v1x = b.x - a.x, v1y = b.y - a.y;
+        const v2x = c.x - b.x, v2y = c.y - b.y;
+        const len1 = Math.hypot(v1x, v1y);
+        const len2 = Math.hypot(v2x, v2y);
+        const cross = Math.abs(v1x * v2y - v1y * v2x) / (len1 * len2 || 1);
+        const dot = v1x * v2x + v1y * v2y;
+        // 若三點共線且同向，省略中間點 b
+        if (cross < 0.01 && dot > 0) continue;
+        out.push(b);
+      }
+      out.push(dedup[dedup.length - 1]);
+      return out;
+    }
+
+    /**
+     * 累計單條線段經過的網格使用次數，協助多條導線自然分散
+     */
+    function markSegmentUsage(p1, p2, usageGrid, cols, rows) {
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const steps = Math.max(1, Math.ceil(dist / GRID_SIZE));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const c = Math.max(0, Math.min(cols - 1, Math.round((p1.x + (p2.x - p1.x) * t) / GRID_SIZE)));
+        const r = Math.max(0, Math.min(rows - 1, Math.round((p1.y + (p2.y - p1.y) * t) / GRID_SIZE)));
+        const idx = r * cols + c;
+        if (usageGrid[idx] < 250) usageGrid[idx]++;
+      }
+    }
+
+    /**
+     * 為畫布上所有導線計算正交直角路徑（支援經過配電管）並執行平行錯開處理
+     */
+    function routeAllWires() {
+      const rect = els.viewport.getBoundingClientRect();
+      // 動態涵蓋目前可視區域（包含縮小後的視野）與所有元件的實際分布範圍
+      let maxWorldX = (rect.width - Math.min(0, AppState.panX)) / AppState.zoom + 160;
+      let maxWorldY = (rect.height - Math.min(0, AppState.panY)) / AppState.zoom + 160;
+      for (const comp of AppState.components) {
+        const box = getComponentBBox(comp);
+        maxWorldX = Math.max(maxWorldX, box.right + 160);
+        maxWorldY = Math.max(maxWorldY, box.bottom + 160);
+      }
+      const cols = Math.max(30, Math.min(240, Math.ceil(maxWorldX / GRID_SIZE)));
+      const rows = Math.max(30, Math.min(240, Math.ceil(maxWorldY / GRID_SIZE)));
+
+      // 建立基礎障礙網格 (0: 空地, 1: 電機元件本體障礙；配電管不設為硬障礙以便導線進出)
+      const baseGrid = new Uint8Array(cols * rows);
+      for (const comp of AppState.components) {
+        if (COMPONENT_DEFS[comp.type].isPipe) continue;
+        const box = getComponentBBox(comp);
+        const c1 = Math.max(0, Math.floor((box.left + 4) / GRID_SIZE));
+        const c2 = Math.min(cols - 1, Math.floor((box.right - 4) / GRID_SIZE));
+        const r1 = Math.max(0, Math.floor((box.top + 4) / GRID_SIZE));
+        const r2 = Math.min(rows - 1, Math.floor((box.bottom - 4) / GRID_SIZE));
+        for (let r = r1; r <= r2; r++) {
+          for (let c = c1; c <= c2; c++) {
+            baseGrid[r * cols + c] = 1;
+          }
+        }
+      }
+
+      // 建立配電管管體網格（沿各管段中心線標記，讓管外 A* 走線避開管壁、不橫切電管）
+      const pipeBodyGrid = new Uint8Array(cols * rows);
+      for (const comp of AppState.components) {
+        if (!COMPONENT_DEFS[comp.type].isPipe) continue;
+        const center = getPipeWorldCenter(comp);
+        const ports = getPipeWorldPorts(comp);
+        for (const pt of ports) {
+          const dist = Math.hypot(pt.x - center.x, pt.y - center.y);
+          const steps = Math.max(1, Math.ceil(dist / (GRID_SIZE / 2)));
+          for (let i = 0; i <= steps; i++) {
+            // 保留管口最前端一小段不設障礙，確保導線順暢進出管口
+            const t = (i / steps) * 0.85;
+            const px = center.x + (pt.x - center.x) * t;
+            const py = center.y + (pt.y - center.y) * t;
+            const c = Math.max(0, Math.min(cols - 1, Math.round(px / GRID_SIZE)));
+            const r = Math.max(0, Math.min(rows - 1, Math.round(py / GRID_SIZE)));
+            pipeBodyGrid[r * cols + c] = 1;
+          }
+        }
+      }
+
+      // 建立配電管拓樸圖
+      const conduitGraph = buildConduitGraph();
+
+      // 記錄每個網格已被多少條線經過（用於微幅增加擁擠成本，鼓勵自然分散）
+      const usageGrid = new Uint8Array(cols * rows);
+
+      // 第一階段：對每條導線執行尋路（若有指定 viaPipes 則引導走配電管內部）
+      const rawPolylines = [];
+      for (const wire of AppState.wires) {
+        const cA = AppState.components.find(c => c.id === wire.from.compId);
+        const cB = AppState.components.find(c => c.id === wire.to.compId);
+        if (!cA || !cB) {
+          rawPolylines.push([]);
+          continue;
+        }
+        const pA = getTerminalWorldPos(cA, wire.from.pinId);
+        const pB = getTerminalWorldPos(cB, wire.to.pinId);
+
+        let poly = null;
+        const validViaPipes = (wire.viaPipes || []).filter(pid =>
+          AppState.components.some(c => c.id === pid && COMPONENT_DEFS[c.type].isPipe)
+        );
+
+        if (validViaPipes.length > 0) {
+          poly = routeWireThroughConduits(pA, pB, validViaPipes, conduitGraph, baseGrid, pipeBodyGrid, usageGrid, cols, rows);
+        }
+
+        if (!poly || poly.length < 2) {
+          poly = findOrthogonalPathAStar(pA, pB, baseGrid, usageGrid, cols, rows, pipeBodyGrid);
+        }
+
+        rawPolylines.push(poly);
+
+        // 累計經過網格的使用次數
+        for (let i = 0; i < poly.length - 1; i++) {
+          markSegmentUsage(poly[i], poly[i + 1], usageGrid, cols, rows);
+        }
+      }
+
+      // 第二階段：平行防重疊機制 (Parallel Lane Offset)
+      applyParallelAntiOverlap(rawPolylines);
+
+      // 儲存最終路徑至每條導線物件
+      AppState.wires.forEach((wire, idx) => {
+        wire.pathPoints = rawPolylines[idx] || [];
+      });
+    }
+
+    /**
+     * 導線經過配電管的混合路徑計算：
+     * 強烈優先讓導線全程留在配電管內部行進（最小化管外暴露距離），再選取最短管內路徑
+     */
+    function routeWireThroughConduits(startPt, endPt, viaPipeIds, conduitGraph, baseGrid, pipeBodyGrid, usageGrid, cols, rows) {
+      const segments = [];
+      for (const pid of viaPipeIds) {
+        const ports = getReachablePipePorts(conduitGraph, pid);
+        if (ports.length === 0) continue;
+        const portSet = new Set(ports);
+        // 若此管件與前一段已屬於同一條連通管路，合併為同一段管路避免重複進出
+        if (segments.some(seg => seg.portSet.has(ports[0]))) {
+          continue;
+        }
+        segments.push({ ports, portSet });
+      }
+      if (segments.length === 0) return null;
+
+      const fullPath = [];
+      let curPt = startPt;
+
+      for (let s = 0; s < segments.length; s++) {
+        const seg = segments[s];
+        let nextTargetPt = endPt;
+        if (s < segments.length - 1) {
+          const nextNodes = segments[s + 1].ports.map(pk => conduitGraph.nodes.get(pk)).filter(Boolean);
+          nextTargetPt = {
+            x: nextNodes.reduce((sum, n) => sum + n.x, 0) / nextNodes.length,
+            y: nextNodes.reduce((sum, n) => sum + n.y, 0) / nextNodes.length
+          };
+        }
+
+        // 優先選擇「未接其他管」的開放管口；若全無開放口則使用所有管口
+        const openPorts = seg.ports.filter(pk => (conduitGraph.adj.get(pk) || []).length === 1);
+        const candidatePorts = openPorts.length >= 2 ? openPorts : seg.ports;
+
+        // 預先計算各候選管口的外側對齊點，使距離評估同時考量位置與管口朝向
+        const portApproaches = new Map();
+        for (const pk of candidatePorts) {
+          const node = conduitGraph.nodes.get(pk);
+          portApproaches.set(pk, getPortApproachPoint(node, baseGrid, cols, rows));
+        }
+
+        // 枚舉所有 (入口管口, 出口管口) 組合：
+        // 管外暴露距離給予 10 倍權重、管內距離僅給予 0.15 倍權重，
+        // 確保導線絕不會為了抄近路而提早離開電管跑到外面
+        let bestPair = null;
+        let bestTotalCost = Infinity;
+
+        for (const inKey of candidatePorts) {
+          const inApp = portApproaches.get(inKey);
+          const distIn = Math.abs(inApp.x - curPt.x) + Math.abs(inApp.y - curPt.y);
+
+          for (const outKey of candidatePorts) {
+            if (candidatePorts.length > 1 && inKey === outKey) continue;
+            const insideRes = findConduitShortestPath(conduitGraph, inKey, outKey);
+            if (!insideRes) continue;
+
+            const outApp = portApproaches.get(outKey);
+            const distOut = Math.abs(nextTargetPt.x - outApp.x) + Math.abs(nextTargetPt.y - outApp.y);
+            const totalCost = (distIn + distOut) * 10 + insideRes.distance * 0.15;
+
+            if (totalCost < bestTotalCost) {
+              bestTotalCost = totalCost;
+              bestPair = { inKey, outKey, insidePts: insideRes.pts };
+            }
+          }
+        }
+
+        if (!bestPair) return null;
+
+        const entryNode = conduitGraph.nodes.get(bestPair.inKey);
+        const exitNode = conduitGraph.nodes.get(bestPair.outKey);
+        const entryApproach = portApproaches.get(bestPair.inKey);
+        const exitApproach = portApproaches.get(bestPair.outKey);
+
+        // 1. 外部接線段：curPt -> 配電管入口外側對齊點 -> 入口管口
+        const approach = findOrthogonalPathAStar(curPt, entryApproach, baseGrid, usageGrid, cols, rows, pipeBodyGrid);
+        approach.forEach(pt => fullPath.push(pt));
+        fullPath.push({ x: entryNode.x, y: entryNode.y });
+
+        // 2. 配電管內部中心線路徑：入口 -> 出口
+        bestPair.insidePts.forEach(pt => fullPath.push(pt));
+
+        // 3. 離開管口至出口外側對齊點
+        fullPath.push({ x: exitNode.x, y: exitNode.y });
+        fullPath.push(exitApproach);
+        curPt = exitApproach;
+      }
+
+      // 4. 最後一段外部接線：配電管出口 -> endPt
+      const depart = findOrthogonalPathAStar(curPt, endPt, baseGrid, usageGrid, cols, rows, pipeBodyGrid);
+      depart.forEach(pt => fullPath.push(pt));
+
+      return simplifyOrthogonalPoints(fullPath);
+    }
+
+    /**
+     * A* 正交尋路演算法（含轉彎懲罰、元件障礙避讓與管壁軟避讓）
+     */
+    function findOrthogonalPathAStar(startPt, endPt, baseGrid, usageGrid, cols, rows, pipeBodyGrid = null) {
+      const sc = Math.max(0, Math.min(cols - 1, Math.round(startPt.x / GRID_SIZE)));
+      const sr = Math.max(0, Math.min(rows - 1, Math.round(startPt.y / GRID_SIZE)));
+      const ec = Math.max(0, Math.min(cols - 1, Math.round(endPt.x / GRID_SIZE)));
+      const er = Math.max(0, Math.min(rows - 1, Math.round(endPt.y / GRID_SIZE)));
+
+      // 若起終點在同一格，直接 L 型連接
+      if (sc === ec && sr === er) {
+        return [startPt, { x: endPt.x, y: startPt.y }, endPt];
+      }
+
+      const dirs = [
+        { dc: 1, dr: 0 },  // 0: 右
+        { dc: -1, dr: 0 }, // 1: 左
+        { dc: 0, dr: 1 },  // 2: 下
+        { dc: 0, dr: -1 }  // 3: 上
+      ];
+
+      // 狀態編碼：(row * cols + col) * 4 + dir
+      const totalStates = cols * rows * 4;
+      const gScore = new Float32Array(totalStates).fill(Infinity);
+      const cameFrom = new Int32Array(totalStates).fill(-1);
+      const closed = new Uint8Array(totalStates);
+
+      // 簡易最小堆 (Binary Heap) 加速 A*
+      const heap = [];
+      function pushHeap(state, f) {
+        heap.push({ state, f });
+        let i = heap.length - 1;
+        while (i > 0) {
+          const p = (i - 1) >> 1;
+          if (heap[p].f <= heap[i].f) break;
+          [heap[p], heap[i]] = [heap[i], heap[p]];
+          i = p;
+        }
+      }
+      function popHeap() {
+        const top = heap[0];
+        const last = heap.pop();
+        if (heap.length > 0) {
+          heap[0] = last;
+          let i = 0;
+          while (true) {
+            let l = (i << 1) + 1, r = l + 1, s = i;
+            if (l < heap.length && heap[l].f < heap[s].f) s = l;
+            if (r < heap.length && heap[r].f < heap[s].f) s = r;
+            if (s === i) break;
+            [heap[i], heap[s]] = [heap[s], heap[i]];
+            i = s;
+          }
+        }
+        return top;
+      }
+
+      // 起點四個方向皆可出發
+      const h0 = Math.abs(ec - sc) + Math.abs(er - sr);
+      for (let d = 0; d < 4; d++) {
+        const st = (sr * cols + sc) * 4 + d;
+        gScore[st] = 0;
+        pushHeap(st, h0);
+      }
+
+      let foundState = -1;
+      let iterations = 0;
+      const MAX_ITER = 9000;
+
+      while (heap.length > 0 && iterations++ < MAX_ITER) {
+        const { state } = popHeap();
+        if (closed[state]) continue;
+        closed[state] = 1;
+
+        const dir = state & 3;
+        const cell = state >> 2;
+        const r = Math.floor(cell / cols);
+        const c = cell % cols;
+
+        if (c === ec && r === er) {
+          foundState = state;
+          break;
+        }
+
+        const curG = gScore[state];
+
+        for (let nd = 0; nd < 4; nd++) {
+          const nc = c + dirs[nd].dc;
+          const nr = r + dirs[nd].dr;
+          if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
+
+          const nCell = nr * cols + nc;
+          const isStartOrEndArea =
+            (Math.abs(nc - sc) <= 1 && Math.abs(nr - sr) <= 1) ||
+            (Math.abs(nc - ec) <= 1 && Math.abs(nr - er) <= 1);
+
+          // 元件本體給予極高懲罰（除非就在端子旁），確保繞開元件
+          let stepCost = 1.0;
+          if (baseGrid[nCell] === 1 && !isStartOrEndArea) {
+            stepCost += 60.0;
+          }
+          // 管外走線給予管壁避讓懲罰，避免導線在管外橫切穿過配電管
+          if (pipeBodyGrid && pipeBodyGrid[nCell] === 1 && !isStartOrEndArea) {
+            stepCost += 14.0;
+          }
+          // 轉彎懲罰：減少不必要折線
+          if (nd !== dir) {
+            stepCost += 3.5;
+          }
+          // 輕微擁擠懲罰：有空間時自然分散，沒空間時交由平行錯開處理
+          stepCost += usageGrid[nCell] * 0.65;
+
+          const nState = nCell * 4 + nd;
+          if (closed[nState]) continue;
+
+          const tentativeG = curG + stepCost;
+          if (tentativeG < gScore[nState]) {
+            gScore[nState] = tentativeG;
+            cameFrom[nState] = state;
+            const h = Math.abs(ec - nc) + Math.abs(er - nr);
+            pushHeap(nState, tentativeG + h);
+          }
+        }
+      }
+
+      // 回溯路徑
+      let gridPoints = [];
+      if (foundState !== -1) {
+        let cur = foundState;
+        while (cur !== -1) {
+          const cell = cur >> 2;
+          const r = Math.floor(cell / cols);
+          const c = cell % cols;
+          gridPoints.push({ x: c * GRID_SIZE, y: r * GRID_SIZE });
+          cur = cameFrom[cur];
+        }
+        gridPoints.reverse();
+      } else {
+        // 備援 L 型直角走線
+        gridPoints = [
+          { x: sc * GRID_SIZE, y: sr * GRID_SIZE },
+          { x: ec * GRID_SIZE, y: sr * GRID_SIZE },
+          { x: ec * GRID_SIZE, y: er * GRID_SIZE }
+        ];
+      }
+
+      // 簡化共線中繼點，並平滑接回精確端子座標
+      const simplified = simplifyOrthogonalPoints(gridPoints);
+      const result = [];
+      result.push({ x: startPt.x, y: startPt.y });
+
+      if (simplified.length >= 2) {
+        const first = simplified[0];
+        const second = simplified[1];
+        if (Math.abs(first.x - second.x) < 0.1) {
+          result.push({ x: first.x, y: startPt.y });
+        } else {
+          result.push({ x: startPt.x, y: first.y });
+        }
+        for (let i = 1; i < simplified.length - 1; i++) {
+          result.push({ x: simplified[i].x, y: simplified[i].y });
+        }
+        const last = simplified[simplified.length - 1];
+        const prev = simplified[simplified.length - 2];
+        if (Math.abs(prev.x - last.x) < 0.1) {
+          result.push({ x: last.x, y: endPt.y });
+        } else {
+          result.push({ x: endPt.x, y: last.y });
+        }
+      } else {
+        result.push({ x: endPt.x, y: startPt.y });
+      }
+      result.push({ x: endPt.x, y: endPt.y });
+
+      return simplifyOrthogonalPoints(result);
+    }
+
+    /**
+     * 平行防重疊處理（區間圖著色＋管徑限幅）：
+     * 1. 同軸線上互不重疊的線段可共用車道，減少不必要的偏移浪費
+     * 2. 多條導線並行時自動限制總寬度於配電管管壁內側 (±7.5px)，不會溢出到管外
+     */
+    function applyParallelAntiOverlap(polylines) {
+      const hSegs = []; // { wireIdx, segIdx, y, minX, maxX }
+      const vSegs = []; // { wireIdx, segIdx, x, minY, maxY }
+
+      polylines.forEach((pts, wIdx) => {
+        for (let i = 1; i < pts.length - 2; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          if (Math.abs(a.y - b.y) < 1) {
+            hSegs.push({
+              wireIdx: wIdx,
+              segIdx: i,
+              y: Math.round(a.y),
+              minX: Math.min(a.x, b.x),
+              maxX: Math.max(a.x, b.x)
+            });
+          } else if (Math.abs(a.x - b.x) < 1) {
+            vSegs.push({
+              wireIdx: wIdx,
+              segIdx: i,
+              x: Math.round(a.x),
+              minY: Math.min(a.y, b.y),
+              maxY: Math.max(a.y, b.y)
+            });
+          }
+        }
+      });
+
+      function resolveAxis(segs, axisKey, minKey, maxKey, applyOffset) {
+        segs.sort((a, b) => a[axisKey] - b[axisKey] || a[minKey] - b[minKey]);
+
+        // 1. 先將同一軸線座標（誤差 <= 3px）的共線線段歸為同一群
+        const coordClusters = [];
+        for (const s of segs) {
+          let cluster = coordClusters.find(c => Math.abs(c.coord - s[axisKey]) <= 3);
+          if (!cluster) {
+            cluster = { coord: s[axisKey], items: [] };
+            coordClusters.push(cluster);
+          }
+          cluster.items.push(s);
+        }
+
+        // 2. 在每個共線群內依重疊區間切分區塊，並以貪婪著色分配最少車道
+        for (const cluster of coordClusters) {
+          const items = cluster.items;
+          if (items.length <= 1) continue;
+
+          items.sort((a, b) => a[minKey] - b[minKey] || a[maxKey] - b[maxKey]);
+
+          const blocks = [];
+          let curBlock = [items[0]];
+          let curMax = items[0][maxKey];
+
+          for (let i = 1; i < items.length; i++) {
+            const seg = items[i];
+            if (seg[minKey] < curMax - 2) {
+              curBlock.push(seg);
+              curMax = Math.max(curMax, seg[maxKey]);
+            } else {
+              blocks.push(curBlock);
+              curBlock = [seg];
+              curMax = seg[maxKey];
+            }
+          }
+          blocks.push(curBlock);
+
+          for (const block of blocks) {
+            const wireSet = new Set(block.map(s => s.wireIdx));
+            if (wireSet.size <= 1) continue;
+
+            const lanes = [];
+            const assignments = new Map();
+
+            for (const s of block) {
+              let assignedLane = -1;
+              for (let l = 0; l < lanes.length; l++) {
+                const conflict = lanes[l].some(
+                  other => Math.max(other[minKey], s[minKey]) < Math.min(other[maxKey], s[maxKey]) - 2
+                );
+                if (!conflict) {
+                  assignedLane = l;
+                  break;
+                }
+              }
+              if (assignedLane === -1) {
+                assignedLane = lanes.length;
+                lanes.push([]);
+              }
+              lanes[assignedLane].push(s);
+              assignments.set(s, assignedLane);
+            }
+
+            const totalLanes = lanes.length;
+            if (totalLanes <= 1) continue;
+
+            // 限制總偏移寬度在管壁內側 (±7.5px)，即使 4~5 條導線並行也不會溢出配電管
+            const maxHalfSpan = 7.5;
+            const gap = Math.min(LANE_GAP, (maxHalfSpan * 2) / (totalLanes - 1));
+
+            for (const s of block) {
+              const laneIdx = assignments.get(s);
+              const offset = (laneIdx - (totalLanes - 1) / 2) * gap;
+              applyOffset(s, offset);
+            }
+          }
+        }
+      }
+
+      // 水平線段錯開 (調整 Y)
+      resolveAxis(hSegs, 'y', 'minX', 'maxX', (s, offset) => {
+        const pts = polylines[s.wireIdx];
+        pts[s.segIdx].y += offset;
+        pts[s.segIdx + 1].y += offset;
+      });
+
+      // 垂直線段錯開 (調整 X)
+      resolveAxis(vSegs, 'x', 'minY', 'maxY', (s, offset) => {
+        const pts = polylines[s.wireIdx];
+        pts[s.segIdx].x += offset;
+        pts[s.segIdx + 1].x += offset;
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 7. 電路導通模擬與短路保護引擎 (Circuit Simulation Engine)
+     * =========================================================================
+     */
+    function simulateCircuit() {
+      AppState.liveNodes.clear();
+      AppState.neutralNodes.clear();
+
+      // 若系統處於斷電狀態，將所有負載與線圈狀態歸零
+      if (!AppState.powerOn) {
+        for (const comp of AppState.components) {
+          if (comp.state.powered !== undefined) comp.state.powered = false;
+          if (comp.state.energized !== undefined) comp.state.energized = false;
+        }
+        renderAllComponents();
+        renderWires();
+        return;
+      }
+
+      // 迭代求解（最多 8 次），支援電磁接觸器 (MC) 自保與電驛 (Relay) 連動
+      let shortCircuitDetected = false;
+      let activeNFBs = AppState.components.filter(
+        c => c.type === 'nfb' && c.state.isOn && !c.state.isTripped
+      );
+
+      for (let iter = 0; iter < 8; iter++) {
+        // 1. 建立無向零電阻鄰接表 (Adjacency List)
+        const adj = new Map();
+        const addEdge = (u, v) => {
+          if (!adj.has(u)) adj.set(u, []);
+          if (!adj.has(v)) adj.set(v, []);
+          adj.get(u).push(v);
+          adj.get(v).push(u);
+        };
+
+        // 加入所有使用者連接的導線
+        for (const w of AppState.wires) {
+          addEdge(`${w.from.compId}:${w.from.pinId}`, `${w.to.compId}:${w.to.pinId}`);
+        }
+
+        // 加入所有元件內部「已閉合」的開關與繼電器接點
+        for (const c of AppState.components) {
+          const cid = c.id;
+          if (c.type === 'sw1' && c.state.isOn) {
+            addEdge(`${cid}:0`, `${cid}:1`);
+          } else if (c.type === 'sw3') {
+            if (c.state.pos === 0) addEdge(`${cid}:0`, `${cid}:1`);
+            else addEdge(`${cid}:0`, `${cid}:3`);
+          } else if (c.type === 'sw4') {
+            if (!c.state.crossed) {
+              addEdge(`${cid}:1`, `${cid}:2`);
+              addEdge(`${cid}:3`, `${cid}:4`);
+            } else {
+              addEdge(`${cid}:1`, `${cid}:4`);
+              addEdge(`${cid}:3`, `${cid}:2`);
+            }
+          } else if (c.type === 'pb' && c.state.pressed) {
+            addEdge(`${cid}:1`, `${cid}:2`);
+          } else if (c.type === 'mc' && c.state.energized) {
+            addEdge(`${cid}:1`, `${cid}:2`);
+            addEdge(`${cid}:3`, `${cid}:4`);
+          } else if (c.type === 'relay') {
+            if (c.state.energized) addEdge(`${cid}:COM`, `${cid}:NO`);
+            else addEdge(`${cid}:COM`, `${cid}:NC`);
+          }
+        }
+
+        // 2. 分別從所有開啟中的 NFB 火線 (L) 與中性線 (N) 執行 BFS
+        const liveSet = new Set();
+        const neutralSet = new Set();
+
+        const runBFS = (starts, targetSet) => {
+          const queue = [...starts];
+          starts.forEach(s => targetSet.add(s));
+          while (queue.length > 0) {
+            const u = queue.shift();
+            const neighbors = adj.get(u) || [];
+            for (const v of neighbors) {
+              if (!targetSet.has(v)) {
+                targetSet.add(v);
+                queue.push(v);
+              }
+            }
+          }
+        };
+
+        runBFS(activeNFBs.map(n => `${n.id}:L`), liveSet);
+        runBFS(activeNFBs.map(n => `${n.id}:N`), neutralSet);
+
+        // 3. 檢查短路：火線集合與中性線集合有交集！
+        for (const node of liveSet) {
+          if (neutralSet.has(node)) {
+            shortCircuitDetected = true;
+            break;
+          }
+        }
+
+        if (shortCircuitDetected) {
+          activeNFBs.forEach(n => {
+            n.state.isTripped = true;
+            n.state.isOn = false;
+          });
+          AppState.liveNodes.clear();
+          AppState.neutralNodes.clear();
+          for (const comp of AppState.components) {
+            if (comp.state.powered !== undefined) comp.state.powered = false;
+            if (comp.state.energized !== undefined) comp.state.energized = false;
+          }
+          SoundFX.trip();
+          renderAllComponents();
+          renderWires();
+          showModal({
+            title: '⚠️ 偵測到電路短路！NFB 已自動跳脫',
+            subtitle: '安全保護機制啟動',
+            type: 'danger',
+            showCancel: false,
+            confirmText: '我知道了，去檢查配線',
+            message: `
+              <p class="mb-2">系統偵測到 <strong>火線 (L)</strong> 與 <strong>中性線 (N)</strong> 未經過任何負載（如燈泡、電風扇或線圈）即直接相通，形成<strong>短路迴路</strong>。</p>
+              <p class="text-xs bg-rose-50 text-rose-700 p-2.5 rounded-lg border border-rose-200">
+                <strong>排查建議：</strong>請檢查是否有導線誤將火線與中性線直接相接，或是開關兩端錯誤跨接在 L 與 N 之間。修正接線後，請點擊畫面上的 <strong>NFB 撥桿</strong>復歸送電！
+              </p>
+            `
+          });
+          setStatus('⚠️ 發生短路！無熔絲開關 (NFB) 已跳脫斷電，請檢查迴路');
+          return;
+        }
+
+        AppState.liveNodes = liveSet;
+        AppState.neutralNodes = neutralSet;
+
+        // 4. 檢查負載與繼電器線圈是否獲得 110V 壓差 (一端 L、一端 N)
+        const isEnergizedPair = (p1, p2) =>
+          (liveSet.has(p1) && neutralSet.has(p2)) ||
+          (liveSet.has(p2) && neutralSet.has(p1));
+
+        let coilStateChanged = false;
+        for (const c of AppState.components) {
+          const cid = c.id;
+          if (c.type === 'bulb' || c.type === 'fluorescent' || c.type === 'fan' || c.type === 'tv') {
+            c.state.powered = isEnergizedPair(`${cid}:1`, `${cid}:2`);
+          } else if (c.type === 'outlet') {
+            c.state.powered = isEnergizedPair(`${cid}:L`, `${cid}:N`);
+          } else if (c.type === 'mc') {
+            const nextEn = isEnergizedPair(`${cid}:A1`, `${cid}:A2`);
+            if (nextEn !== c.state.energized) {
+              c.state.energized = nextEn;
+              coilStateChanged = true;
+            }
+          } else if (c.type === 'relay') {
+            const nextEn = isEnergizedPair(`${cid}:C1`, `${cid}:C2`);
+            if (nextEn !== c.state.energized) {
+              c.state.energized = nextEn;
+              coilStateChanged = true;
+            }
+          }
+        }
+
+        if (!coilStateChanged) break;
+      }
+
+      renderAllComponents();
+      renderWires();
+    }
+
+    /**
+     * =========================================================================
+     * 8. UI 渲染邏輯：左側元件庫、畫布元件與導線 SVG
+     * =========================================================================
+     */
+
+    // 初始化左側折疊式元件庫（預設全部收合 [+]）
+    function initComponentLibrary() {
+      els.library.innerHTML = `
+        <div class="text-[11px] font-semibold text-slate-400 px-1 uppercase tracking-wider">
+          元件庫 (點擊分類展開)
+        </div>
+      `;
+
+      for (const cat of COMPONENT_CATEGORIES) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'border border-slate-200 rounded-xl bg-white overflow-hidden shadow-xs';
+
+        // 分類標題按鈕（預設收合 [+]）
+        const header = document.createElement('button');
+        header.className = 'w-full px-3 py-2.5 flex items-center justify-between text-left bg-slate-50 hover:bg-slate-100 transition-colors';
+        header.innerHTML = `
+          <span class="text-xs font-bold text-slate-700">${cat.title}</span>
+          <span class="cat-toggle-icon font-mono text-xs font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">[+]</span>
+        `;
+
+        // 元件清單容器（預設 hidden）
+        const list = document.createElement('div');
+        list.className = 'hidden p-2 grid grid-cols-2 gap-2 bg-white border-t border-slate-100';
+
+        cat.items.forEach(type => {
+          const def = COMPONENT_DEFS[type];
+          const item = document.createElement('div');
+          item.draggable = true;
+          item.className = 'group flex flex-col items-center p-2 rounded-lg border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 cursor-grab active:cursor-grabbing transition-all';
+          item.title = `拖曳或點擊加入「${def.name}」`;
+
+          const preview = document.createElement('div');
+          preview.className = 'w-12 h-12 flex items-center justify-center pointer-events-none';
+          preview.innerHTML = def.renderSVG(def.defaultState());
+
+          const label = document.createElement('span');
+          label.className = 'text-[11px] font-medium text-slate-700 text-center mt-1 leading-tight';
+          label.textContent = def.shortName;
+
+          item.appendChild(preview);
+          item.appendChild(label);
+
+          item.addEventListener('dragstart', e => {
+            e.dataTransfer.setData('text/plain', type);
+            e.dataTransfer.effectAllowed = 'copy';
+          });
+
+          item.addEventListener('click', () => {
+            const rect = els.viewport.getBoundingClientRect();
+            const centerWorld = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            const offset = (AppState.components.length % 6) * 24;
+            addComponent(type, centerWorld.x - def.width / 2 + offset - 40, centerWorld.y - def.height / 2 + offset - 40);
+          });
+
+          list.appendChild(item);
+        });
+
+        header.addEventListener('click', () => {
+          const isHidden = list.classList.toggle('hidden');
+          header.querySelector('.cat-toggle-icon').textContent = isHidden ? '[+]' : '[-]';
+        });
+
+        wrapper.appendChild(header);
+        wrapper.appendChild(list);
+        els.library.appendChild(wrapper);
+      }
+
+      // 新增第五個折疊分類：「情境圖片匯入」（支援使用者自行匯入 PNG 並調整縮放與鎖定）
+      const sceneWrapper = document.createElement('div');
+      sceneWrapper.className = 'border border-sky-200 rounded-xl bg-white overflow-hidden shadow-xs';
+
+      const sceneHeader = document.createElement('button');
+      sceneHeader.className = 'w-full px-3 py-2.5 flex items-center justify-between text-left bg-sky-50/70 hover:bg-sky-100/70 transition-colors';
+      sceneHeader.innerHTML = `
+        <span class="text-xs font-bold text-sky-800 flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 text-sky-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>情境圖片匯入</span>
+        </span>
+        <span class="cat-toggle-icon font-mono text-xs font-bold text-sky-700 bg-white px-1.5 py-0.5 rounded border border-sky-200">[+]</span>
+      `;
+
+      const sceneBody = document.createElement('div');
+      sceneBody.id = 'scene-import-panel';
+      sceneBody.className = 'hidden p-2.5 space-y-2.5 bg-white border-t border-sky-100';
+      sceneBody.innerHTML = `
+        <button id="btn-import-scene-png" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 active:scale-95 transition-all shadow-xs">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>匯入 PNG 圖片</span>
+        </button>
+        <p class="text-[10px] text-slate-500 leading-relaxed bg-slate-50 p-2 rounded-lg border border-slate-100">
+          匯入後將自動貼於畫布最底層，支援拖曳四個角落縮放；所有電機元件、電管與導線皆在圖片上層且互不干擾。
+        </p>
+        <div id="scene-image-list" class="space-y-2"></div>
+      `;
+
+      sceneHeader.addEventListener('click', () => {
+        const isHidden = sceneBody.classList.toggle('hidden');
+        sceneHeader.querySelector('.cat-toggle-icon').textContent = isHidden ? '[+]' : '[-]';
+      });
+
+      sceneWrapper.appendChild(sceneHeader);
+      sceneWrapper.appendChild(sceneBody);
+      els.library.appendChild(sceneWrapper);
+
+      // 綁定「匯入 PNG 圖片」按鈕事件
+      const importBtn = sceneBody.querySelector('#btn-import-scene-png');
+      importBtn.addEventListener('click', () => {
+        els.sceneImgInput.value = '';
+        els.sceneImgInput.click();
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 8.2 情境 PNG 底圖匯入、渲染、拖曳縮放與側邊欄管理
+     *     所有情境圖片皆嚴格位於 #scene-image-layer (z-index: 1)，
+     *     與配電管 (z-index: 5)、導線 (z-index: 10)、元件 (z-index: 20) 完全獨立
+     * =========================================================================
+     */
+    const IMG_SCALE_MIN = 0.2;
+    const IMG_SCALE_MAX = 3.0;
+
+    function handleImportSceneImage(file) {
+      if (!file) return;
+      const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
+      if (!isPng) {
+        showModal({
+          title: '圖片格式不支援',
+          subtitle: '請選擇 PNG 檔案',
+          type: 'danger',
+          showCancel: false,
+          confirmText: '我知道了',
+          message: `「<strong>${file.name}</strong>」不是 PNG 格式。情境圖片匯入功能僅支援 <code>.png</code> 圖片檔案。`
+        });
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const dataUrl = ev.target.result;
+        const imgObj = new Image();
+        imgObj.onload = () => {
+          // 依比例計算適合畫布顯示的初始基準尺寸（過大時等比縮小至最長邊 680px）
+          const maxInitSize = 680;
+          let baseW = imgObj.naturalWidth || 400;
+          let baseH = imgObj.naturalHeight || 300;
+          if (baseW > maxInitSize || baseH > maxInitSize) {
+            const ratio = Math.min(maxInitSize / baseW, maxInitSize / baseH);
+            baseW = Math.round(baseW * ratio);
+            baseH = Math.round(baseH * ratio);
+          }
+
+          // 自動置中張貼於目前畫布視窗中心點
+          const rect = els.viewport.getBoundingClientRect();
+          const centerWorld = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          const x = Math.max(16, Math.round(centerWorld.x - baseW / 2));
+          const y = Math.max(16, Math.round(centerWorld.y - baseH / 2));
+
+          const sceneImg = {
+            id: `img_${AppState.nextId++}`,
+            name: file.name,
+            dataUrl,
+            x,
+            y,
+            width: baseW,
+            height: baseH,
+            scale: 1,
+            opacity: 1,
+            locked: false
+          };
+
+          AppState.sceneImages.push(sceneImg);
+          selectSceneImage(sceneImg.id);
+          SoundFX.click();
+          setStatus(`🖼️ 已匯入情境圖片「${file.name}」，可拖曳角落藍點縮放或移動，元件與電管皆會疊加於上方`);
+        };
+        imgObj.onerror = () => {
+          showModal({
+            title: '圖片讀取失敗',
+            subtitle: '檔案可能已損毀',
+            type: 'danger',
+            showCancel: false,
+            confirmText: '確定',
+            message: `無法解析 PNG 圖片「<strong>${file.name}</strong>」，請確認檔案是否完整。`
+          });
+        };
+        imgObj.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function selectSceneImage(imgId) {
+      AppState.selectedImageId = imgId;
+      if (imgId) {
+        AppState.selectedCompId = null;
+        AppState.selectedWireId = null;
+        renderAllComponents();
+        renderWires();
+      }
+      renderSceneImages();
+    }
+
+    function updateSceneImageScale(imgId, newScale) {
+      const img = AppState.sceneImages.find(i => i.id === imgId);
+      if (!img) return;
+      const clamped = Math.max(IMG_SCALE_MIN, Math.min(IMG_SCALE_MAX, +newScale.toFixed(2)));
+      // 以圖片中心點為基準縮放，避免縮放時位置偏移
+      const oldW = img.width * img.scale;
+      const oldH = img.height * img.scale;
+      const newW = img.width * clamped;
+      const newH = img.height * clamped;
+      img.x = Math.max(0, img.x + (oldW - newW) / 2);
+      img.y = Math.max(0, img.y + (oldH - newH) / 2);
+      img.scale = clamped;
+      renderSceneImages();
+    }
+
+    function deleteSceneImage(imgId) {
+      const target = AppState.sceneImages.find(i => i.id === imgId);
+      AppState.sceneImages = AppState.sceneImages.filter(i => i.id !== imgId);
+      if (AppState.selectedImageId === imgId) {
+        AppState.selectedImageId = null;
+      }
+      SoundFX.click();
+      renderSceneImages();
+      if (target) setStatus(`已移除情境圖片「${target.name}」`);
+    }
+
+    // 渲染左側元件庫內的已匯入情境圖片管理清單
+    function renderSceneImageSidebarList() {
+      const listEl = document.getElementById('scene-image-list');
+      if (!listEl) return;
+
+      if (AppState.sceneImages.length === 0) {
+        listEl.innerHTML = `<div class="text-[11px] text-slate-400 text-center py-1">尚未匯入情境圖片</div>`;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      for (const img of AppState.sceneImages) {
+        const isSel = AppState.selectedImageId === img.id;
+        const card = document.createElement('div');
+        card.className = `p-2 rounded-lg border transition-all space-y-1.5 ${isSel ? 'border-sky-400 bg-sky-50/50' : 'border-slate-200 bg-slate-50/50'}`;
+
+        card.innerHTML = `
+          <div class="flex items-center gap-2">
+            <img src="${img.dataUrl}" alt="${img.name}" class="w-9 h-9 object-contain rounded border border-slate-200 bg-white shrink-0 cursor-pointer" data-act="select" title="點擊選取此圖片" />
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-semibold text-slate-700 truncate cursor-pointer" data-act="select" title="${img.name}">${img.name}</div>
+              <div class="text-[10px] text-slate-500">${Math.round(img.width * img.scale)} × ${Math.round(img.height * img.scale)} px</div>
+            </div>
+            <button data-act="lock" title="${img.locked ? '點此解鎖以移動或縮放' : '點此鎖定底圖位置'}" class="p-1 rounded hover:bg-white border border-transparent hover:border-slate-200 ${img.locked ? 'text-amber-600' : 'text-slate-500'}">
+              ${img.locked
+                ? `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>`
+                : `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>`
+              }
+            </button>
+            <button data-act="delete" title="移除此圖片" class="p-1 rounded hover:bg-rose-100 text-rose-500">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] text-slate-500 shrink-0">縮放</span>
+            <input data-act="scale-slider" type="range" min="${Math.round(IMG_SCALE_MIN * 100)}" max="${Math.round(IMG_SCALE_MAX * 100)}" value="${Math.round(img.scale * 100)}" class="flex-1 h-1.5 accent-sky-600 cursor-pointer" />
+            <span class="text-[10px] font-mono text-slate-600 w-9 text-right">${Math.round(img.scale * 100)}%</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] text-slate-500 shrink-0">透明</span>
+            <input data-act="opacity-slider" type="range" min="15" max="100" value="${Math.round(img.opacity * 100)}" class="flex-1 h-1.5 accent-slate-500 cursor-pointer" />
+            <span class="text-[10px] font-mono text-slate-600 w-9 text-right">${Math.round(img.opacity * 100)}%</span>
+          </div>
+        `;
+
+        card.querySelectorAll('[data-act="select"]').forEach(el => {
+          el.addEventListener('click', () => {
+            if (img.locked) img.locked = false;
+            selectSceneImage(img.id);
+          });
+        });
+
+        card.querySelector('[data-act="lock"]').addEventListener('click', () => {
+          img.locked = !img.locked;
+          if (img.locked && AppState.selectedImageId === img.id) {
+            AppState.selectedImageId = null;
+          }
+          SoundFX.click();
+          renderSceneImages();
+          setStatus(img.locked ? `🔒 已鎖定情境圖片「${img.name}」（不干擾畫布平移與接線）` : `🔓 已解鎖情境圖片「${img.name}」，可拖曳移動或縮放`);
+        });
+
+        card.querySelector('[data-act="delete"]').addEventListener('click', () => {
+          deleteSceneImage(img.id);
+        });
+
+        card.querySelector('[data-act="scale-slider"]').addEventListener('input', e => {
+          updateSceneImageScale(img.id, parseInt(e.target.value, 10) / 100);
+        });
+
+        card.querySelector('[data-act="opacity-slider"]').addEventListener('input', e => {
+          img.opacity = Math.max(0.15, Math.min(1, parseInt(e.target.value, 10) / 100));
+          renderSceneImages();
+        });
+
+        listEl.appendChild(card);
+      }
+    }
+
+    // 渲染所有情境圖片至最底層 #scene-image-layer
+    function renderSceneImages() {
+      els.emptyHint.style.display = (AppState.components.length === 0 && AppState.sceneImages.length === 0) ? 'flex' : 'none';
+      els.sceneImageLayer.innerHTML = '';
+      els.sceneImageLayer.classList.toggle('wiring-mode-passthrough', Boolean(AppState.wiringStart));
+
+      for (const img of AppState.sceneImages) {
+        const isSelected = AppState.selectedImageId === img.id && !img.locked;
+        const dispW = img.width * img.scale;
+        const dispH = img.height * img.scale;
+
+        const node = document.createElement('div');
+        node.className = `scene-img-node ${img.locked ? 'pointer-events-none' : 'pointer-events-auto'} ${isSelected ? 'scene-img-selected' : ''}`;
+        node.dataset.imgId = img.id;
+        node.style.left = `${img.x}px`;
+        node.style.top = `${img.y}px`;
+        node.style.width = `${dispW}px`;
+        node.style.height = `${dispH}px`;
+
+        node.innerHTML = `
+          <img src="${img.dataUrl}" alt="${img.name}" draggable="false"
+            class="w-full h-full object-fill select-none pointer-events-none block"
+            style="opacity: ${img.opacity};" />
+          ${isSelected ? `
+            <div class="scene-resize-handle cursor-nwse-resize" data-handle="nw" style="left:-7px; top:-7px;" title="拖曳縮放圖片"></div>
+            <div class="scene-resize-handle cursor-nesw-resize" data-handle="ne" style="right:-7px; top:-7px;" title="拖曳縮放圖片"></div>
+            <div class="scene-resize-handle cursor-nesw-resize" data-handle="sw" style="left:-7px; bottom:-7px;" title="拖曳縮放圖片"></div>
+            <div class="scene-resize-handle cursor-nwse-resize" data-handle="se" style="right:-7px; bottom:-7px;" title="拖曳縮放圖片"></div>
+          ` : ''}
+        `;
+
+        if (!img.locked) {
+          // 拖曳移動圖片位置
+          node.addEventListener('pointerdown', e => {
+            if (e.button !== 0 || AppState.wiringStart) return;
+            if (e.target.classList.contains('scene-resize-handle')) return;
+            e.stopPropagation();
+
+            const wasSelected = AppState.selectedImageId === img.id;
+            if (!wasSelected) {
+              selectSceneImage(img.id);
+            }
+
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const origX = img.x;
+            const origY = img.y;
+
+            const onMove = ev => {
+              const dx = (ev.clientX - startX) / AppState.zoom;
+              const dy = (ev.clientY - startY) / AppState.zoom;
+              img.x = Math.max(0, origX + dx);
+              img.y = Math.max(0, origY + dy);
+              const curEl = els.sceneImageLayer.querySelector(`[data-img-id="${img.id}"]`);
+              if (curEl) {
+                curEl.style.left = `${img.x}px`;
+                curEl.style.top = `${img.y}px`;
+              }
+              updateImageToolbar();
+            };
+
+            const onUp = () => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+            };
+
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          });
+
+          // 四個角落等比例拖曳縮放控制點
+          node.querySelectorAll('.scene-resize-handle').forEach(handle => {
+            handle.addEventListener('pointerdown', e => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+
+              const dir = handle.dataset.handle;
+              const origX = img.x;
+              const origY = img.y;
+              const origW = img.width * img.scale;
+              const origH = img.height * img.scale;
+              // 固定對角線另一端的錨點座標，確保拖曳縮放手感直覺
+              const anchorX = (dir === 'nw' || dir === 'sw') ? (origX + origW) : origX;
+              const anchorY = (dir === 'nw' || dir === 'ne') ? (origY + origH) : origY;
+              const startWorld = screenToWorld(e.clientX, e.clientY);
+              const startDist = Math.max(10, Math.hypot(startWorld.x - anchorX, startWorld.y - anchorY));
+              const origScale = img.scale;
+
+              const onMove = ev => {
+                const curWorld = screenToWorld(ev.clientX, ev.clientY);
+                const curDist = Math.max(10, Math.hypot(curWorld.x - anchorX, curWorld.y - anchorY));
+                const nextScale = Math.max(IMG_SCALE_MIN, Math.min(IMG_SCALE_MAX, +(origScale * (curDist / startDist)).toFixed(2)));
+                const nextW = img.width * nextScale;
+                const nextH = img.height * nextScale;
+
+                img.scale = nextScale;
+                img.x = (dir === 'nw' || dir === 'sw') ? Math.max(0, anchorX - nextW) : anchorX;
+                img.y = (dir === 'nw' || dir === 'ne') ? Math.max(0, anchorY - nextH) : anchorY;
+
+                const curEl = els.sceneImageLayer.querySelector(`[data-img-id="${img.id}"]`);
+                if (curEl) {
+                  curEl.style.left = `${img.x}px`;
+                  curEl.style.top = `${img.y}px`;
+                  curEl.style.width = `${nextW}px`;
+                  curEl.style.height = `${nextH}px`;
+                }
+                updateImageToolbar();
+              };
+
+              const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                renderSceneImageSidebarList();
+              };
+
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            });
+          });
+        }
+
+        els.sceneImageLayer.appendChild(node);
+      }
+
+      updateImageToolbar();
+      renderSceneImageSidebarList();
+    }
+
+    // 更新浮動情境圖片工具列位置與數值
+    function updateImageToolbar() {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId && !i.locked);
+      if (!img) {
+        els.imgToolbar.classList.add('hidden');
+        return;
+      }
+
+      els.imgTbName.textContent = img.name;
+      els.imgTbScaleVal.textContent = `${Math.round(img.scale * 100)}%`;
+      els.imgTbOpacity.value = Math.round(img.opacity * 100);
+      els.imgToolbar.classList.remove('hidden');
+
+      const tbRect = els.imgToolbar.getBoundingClientRect();
+      const vpRect = els.viewport.getBoundingClientRect();
+      const leftV = img.x * AppState.zoom + AppState.panX;
+      const rightV = (img.x + img.width * img.scale) * AppState.zoom + AppState.panX;
+      const topV = img.y * AppState.zoom + AppState.panY;
+      const bottomV = (img.y + img.height * img.scale) * AppState.zoom + AppState.panY;
+
+      let left = (leftV + rightV) / 2 - tbRect.width / 2;
+      let top = topV - tbRect.height - 12;
+      if (top < 8) top = Math.min(bottomV + 12, vpRect.height - tbRect.height - 12);
+      left = Math.max(8, Math.min(vpRect.width - tbRect.width - 8, left));
+      top = Math.max(8, Math.min(vpRect.height - tbRect.height - 8, top));
+
+      els.imgToolbar.style.left = `${left}px`;
+      els.imgToolbar.style.top = `${top}px`;
+    }
+
+    // 綁定情境圖片隱藏選擇器與浮動工具列事件
+    els.sceneImgInput.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleImportSceneImage(file);
+    });
+
+    els.imgTbScaleDown.addEventListener('click', () => {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) return;
+      SoundFX.click();
+      updateSceneImageScale(img.id, img.scale - 0.1);
+    });
+
+    els.imgTbScaleUp.addEventListener('click', () => {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) return;
+      SoundFX.click();
+      updateSceneImageScale(img.id, img.scale + 0.1);
+    });
+
+    els.imgTbOpacity.addEventListener('input', e => {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) return;
+      img.opacity = Math.max(0.15, Math.min(1, parseInt(e.target.value, 10) / 100));
+      renderSceneImages();
+    });
+
+    els.imgTbLock.addEventListener('click', () => {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) return;
+      img.locked = true;
+      AppState.selectedImageId = null;
+      SoundFX.click();
+      renderSceneImages();
+      setStatus(`🔒 已鎖定情境圖片「${img.name}」，可於左側「情境圖片匯入」隨時解鎖或調整縮放`);
+    });
+
+    els.imgTbDelete.addEventListener('click', () => {
+      if (AppState.selectedImageId) {
+        deleteSceneImage(AppState.selectedImageId);
+      }
+    });
+
+    // 新增元件至畫布
+    function addComponent(type, x, y, opts = {}) {
+      const def = COMPONENT_DEFS[type];
+      if (!def) return null;
+
+      const snappedX = Math.round(x / GRID_SIZE) * GRID_SIZE;
+      const snappedY = Math.round(y / GRID_SIZE) * GRID_SIZE;
+
+      const comp = {
+        id: opts.id || `comp_${AppState.nextId++}`,
+        type,
+        x: Math.max(16, snappedX),
+        y: Math.max(16, snappedY),
+        rotation: opts.rotation || 0,
+        flipX: opts.flipX || false,
+        scale: opts.scale || 1,
+        length: def.lengthAdjustable ? (opts.length || def.width) : undefined,
+        groupId: opts.groupId || null,
+        state: { ...def.defaultState(), ...(opts.state || {}) }
+      };
+
+      AppState.components.push(comp);
+      if (def.isPipe) {
+        trySnapAndGroupPipes([comp]);
+      }
+      selectComponent(comp.id);
+      routeAllWires();
+      simulateCircuit();
+      setStatus(
+        def.isPipe
+          ? `已新增「${def.name}」：拖曳靠近其他管口可自動接合群組，配線時點擊配電管即可引導走線`
+          : `已新增「${def.name}」，拖曳可移動，點選端子可進行自動配線`
+      );
+      return comp;
+    }
+
+    // 渲染所有畫布上的配電管與電機元件
+    function renderAllComponents() {
+      els.emptyHint.style.display = (AppState.components.length === 0 && AppState.sceneImages.length === 0) ? 'flex' : 'none';
+      els.pipesLayer.innerHTML = '';
+      els.compLayer.innerHTML = '';
+
+      // 正在配線時，讓既有導線與情境圖片穿透滑鼠事件，方便點選配電管作為走線路徑
+      if (AppState.wiringStart) {
+        els.wireSvg.classList.add('wiring-mode-passthrough');
+        els.sceneImageLayer.classList.add('wiring-mode-passthrough');
+      } else {
+        els.wireSvg.classList.remove('wiring-mode-passthrough');
+        els.sceneImageLayer.classList.remove('wiring-mode-passthrough');
+      }
+
+      const selectedComp = AppState.components.find(c => c.id === AppState.selectedCompId);
+      const selectedConnectedIds = (selectedComp && COMPONENT_DEFS[selectedComp.type].isPipe)
+        ? new Set(getConnectedPipeIds(selectedComp.id))
+        : new Set();
+
+      for (const comp of AppState.components) {
+        const def = COMPONENT_DEFS[comp.type];
+        const size = getCompSize(comp);
+        const node = document.createElement('div');
+        const isSelected = AppState.selectedCompId === comp.id;
+        const isInSelectedGroup = !isSelected && selectedConnectedIds.has(comp.id);
+        const isWiringVia = AppState.wiringViaPipes.includes(comp.id);
+
+        if (def.isPipe) {
+          node.className = `pipe-node pointer-events-auto ${isSelected ? 'comp-selected' : ''} ${isInSelectedGroup ? 'pipe-group-highlight' : ''} ${AppState.wiringStart ? 'pipe-wiring-hover' : ''} ${isWiringVia ? 'pipe-wiring-selected' : ''}`;
+        } else {
+          node.className = `comp-node pointer-events-auto ${isSelected ? 'comp-selected' : ''}`;
+        }
+
+        node.dataset.compId = comp.id;
+        node.style.left = `${comp.x}px`;
+        node.style.top = `${comp.y}px`;
+        node.style.width = `${size.width}px`;
+        node.style.height = `${size.height}px`;
+        node.style.transform = `rotate(${comp.rotation}deg) scale(${comp.flipX ? -comp.scale : comp.scale}, ${comp.scale})`;
+        node.style.transformOrigin = 'center center';
+
+        // 繪製元件本體 SVG + 疊加可互動螺絲端子 (Pins)
+        const pinsSvg = def.pins.map(pin => {
+          const isStart = AppState.wiringStart && AppState.wiringStart.compId === comp.id && AppState.wiringStart.pinId === pin.id;
+          return `
+            <g class="terminal-hit ${isStart ? 'terminal-active' : ''}" data-pin-id="${pin.id}" data-pin-label="${pin.label}">
+              <!-- 加大透明點擊感應區 -->
+              <circle cx="${pin.x}" cy="${pin.y}" r="11" fill="transparent"/>
+              <!-- 高亮外環 -->
+              <circle class="terminal-ring" cx="${pin.x}" cy="${pin.y}" r="7.5" fill="rgba(255,255,255,0.85)" stroke="#64748B" stroke-width="1.5"/>
+              <!-- 擬真黃銅螺絲端子 -->
+              <circle cx="${pin.x}" cy="${pin.y}" r="4.2" fill="#D97706" stroke="#78350F" stroke-width="1"/>
+              <line x1="${pin.x - 2.6}" y1="${pin.y - 2.6}" x2="${pin.x + 2.6}" y2="${pin.y + 2.6}" stroke="#78350F" stroke-width="1"/>
+            </g>
+          `;
+        }).join('');
+
+        node.innerHTML = `
+          <div class="relative w-full h-full">
+            ${def.renderSVG(comp.state, comp)}
+            ${def.pins.length > 0 ? `
+              <svg viewBox="0 0 ${size.width} ${size.height}" class="absolute inset-0 w-full h-full overflow-visible pointer-events-none">
+                <g class="pointer-events-auto">${pinsSvg}</g>
+              </svg>
+            ` : ''}
+          </div>
+        `;
+
+        // 綁定元件互動事件（移動拖曳、點擊開關、點擊端子配線、點擊配電管引導布線）
+        bindComponentEvents(node, comp);
+
+        if (def.isPipe) {
+          els.pipesLayer.appendChild(node);
+        } else {
+          els.compLayer.appendChild(node);
+        }
+      }
+
+      updateFloatingToolbar();
+    }
+
+    // 綁定單一元件上的所有滑鼠與觸控互動
+    function bindComponentEvents(node, comp) {
+      const def = COMPONENT_DEFS[comp.type];
+
+      // 1. 端子點擊（自動布線起點 / 終點）與懸停提示
+      node.querySelectorAll('.terminal-hit').forEach(pinEl => {
+        const pinId = pinEl.dataset.pinId;
+        const pinLabel = pinEl.dataset.pinLabel;
+
+        pinEl.addEventListener('pointerdown', e => {
+          e.stopPropagation(); // 阻止觸發元件拖曳
+          handleTerminalClick(comp.id, pinId, pinLabel);
+        });
+
+        pinEl.addEventListener('pointerenter', e => {
+          els.pinTooltip.textContent = `${def.shortName}：${pinLabel}`;
+          els.pinTooltip.style.left = `${e.clientX + 12}px`;
+          els.pinTooltip.style.top = `${e.clientY - 28}px`;
+          els.pinTooltip.classList.remove('hidden');
+        });
+        pinEl.addEventListener('pointermove', e => {
+          els.pinTooltip.style.left = `${e.clientX + 12}px`;
+          els.pinTooltip.style.top = `${e.clientY - 28}px`;
+        });
+        pinEl.addEventListener('pointerleave', () => {
+          els.pinTooltip.classList.add('hidden');
+        });
+      });
+
+      // 2. 元件本身的操作行為（NFB 切換/復歸、單切/三路/四路開關切換、按鈕按下與放開）
+      const nfbBtn = node.querySelector('[data-action="toggle-nfb"]');
+      if (nfbBtn) {
+        nfbBtn.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          if (comp.state.isTripped) {
+            comp.state.isTripped = false;
+            comp.state.isOn = true;
+            setStatus('NFB 已復歸並投入送電');
+          } else {
+            comp.state.isOn = !comp.state.isOn;
+            setStatus(comp.state.isOn ? 'NFB 已投入 (ON)' : 'NFB 已切斷 (OFF)');
+          }
+          SoundFX.click();
+          simulateCircuit();
+        });
+      }
+
+      const swBtn = node.querySelector('[data-action="toggle-switch"]');
+      if (swBtn) {
+        swBtn.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          if (comp.type === 'sw1') {
+            comp.state.isOn = !comp.state.isOn;
+          } else if (comp.type === 'sw3') {
+            comp.state.pos = comp.state.pos === 0 ? 1 : 0;
+          } else if (comp.type === 'sw4') {
+            comp.state.crossed = !comp.state.crossed;
+          }
+          SoundFX.click();
+          simulateCircuit();
+        });
+      }
+
+      const pbBtn = node.querySelector('[data-action="push-button"]');
+      if (pbBtn) {
+        const releasePB = () => {
+          if (comp.state.pressed) {
+            comp.state.pressed = false;
+            simulateCircuit();
+          }
+          window.removeEventListener('pointerup', releasePB);
+        };
+        pbBtn.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          comp.state.pressed = true;
+          SoundFX.click();
+          simulateCircuit();
+          window.addEventListener('pointerup', releasePB);
+        });
+      }
+
+      // 3. 元件拖曳移動 / 配電管配線路徑選取
+      node.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+
+        // 若目前正在拉線中且點擊了「配電管」，則一次圈選整條相連的配電管路徑！
+        if (def.isPipe && AppState.wiringStart) {
+          const connectedIds = getConnectedPipeIds(comp.id);
+          const alreadySelected = AppState.wiringViaPipes.includes(comp.id);
+
+          if (!alreadySelected) {
+            for (const pid of connectedIds) {
+              if (!AppState.wiringViaPipes.includes(pid)) {
+                AppState.wiringViaPipes.push(pid);
+              }
+            }
+            SoundFX.click();
+            setStatus(
+              connectedIds.length > 1
+                ? `✅ 已自動圈選整組相連配電管（共 ${connectedIds.length} 段）！請繼續點擊目標元件接線端子`
+                : `✅ 已指定導線經過「${def.shortName}」管路！請繼續點擊目標元件接線端子`
+            );
+          } else {
+            const removeSet = new Set(connectedIds);
+            AppState.wiringViaPipes = AppState.wiringViaPipes.filter(pid => !removeSet.has(pid));
+            SoundFX.click();
+            setStatus(
+              connectedIds.length > 1
+                ? `已取消整組相連配電管（共 ${connectedIds.length} 段）的走線路徑`
+                : `已取消經過「${def.shortName}」`
+            );
+          }
+          renderAllComponents();
+          return;
+        }
+
+        selectComponent(comp.id);
+
+        // 若為已群組化的配電管，拖曳時整組一起移動
+        const draggedComps = (def.isPipe && comp.groupId)
+          ? AppState.components.filter(c => c.groupId === comp.groupId)
+          : [comp];
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origPositions = draggedComps.map(c => ({ comp: c, x: c.x, y: c.y }));
+        const step = def.isPipe ? 8 : GRID_SIZE;
+        let moved = false;
+
+        const onMove = ev => {
+          const rawDx = (ev.clientX - startX) / AppState.zoom;
+          const rawDy = (ev.clientY - startY) / AppState.zoom;
+          if (Math.abs(rawDx) > 3 || Math.abs(rawDy) > 3) moved = true;
+
+          const snapDx = Math.round(rawDx / step) * step;
+          const snapDy = Math.round(rawDy / step) * step;
+
+          origPositions.forEach(item => {
+            item.comp.x = Math.max(8, item.x + snapDx);
+            item.comp.y = Math.max(8, item.y + snapDy);
+            const el = (def.isPipe ? els.pipesLayer : els.compLayer).querySelector(`[data-comp-id="${item.comp.id}"]`);
+            if (el) {
+              el.style.left = `${item.comp.x}px`;
+              el.style.top = `${item.comp.y}px`;
+            }
+          });
+
+          updateFloatingToolbar();
+          routeAllWires();
+          renderWires();
+        };
+
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          // 放開滑鼠時，若為配電管則檢查是否與其他配電管發生連接並自動磁吸群組
+          if (def.isPipe && moved) {
+            if (trySnapAndGroupPipes(draggedComps)) {
+              routeAllWires();
+              renderAllComponents();
+              renderWires();
+            }
+          }
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    }
+
+    // 處理點擊端子進行自動布線
+    function handleTerminalClick(compId, pinId, pinLabel) {
+      if (!AppState.wiringStart) {
+        AppState.wiringStart = { compId, pinId };
+        AppState.wiringViaPipes = [];
+        setStatus(`正在布線（${WIRE_STYLES[AppState.activeWireColor].name}）：可直接點終點端子，或先點「配電管」再點終點端子`);
+        renderAllComponents();
+        return;
+      }
+
+      if (AppState.wiringStart.compId === compId && AppState.wiringStart.pinId === pinId) {
+        AppState.wiringStart = null;
+        AppState.wiringViaPipes = [];
+        setStatus('已取消布線');
+        renderAllComponents();
+        return;
+      }
+
+      const exists = AppState.wires.some(w =>
+        (w.from.compId === AppState.wiringStart.compId && w.from.pinId === AppState.wiringStart.pinId &&
+         w.to.compId === compId && w.to.pinId === pinId) ||
+        (w.to.compId === AppState.wiringStart.compId && w.to.pinId === AppState.wiringStart.pinId &&
+         w.from.compId === compId && w.from.pinId === pinId)
+      );
+
+      if (!exists) {
+        const viaPipes = [...AppState.wiringViaPipes];
+        AppState.wires.push({
+          id: `wire_${AppState.nextId++}`,
+          from: { ...AppState.wiringStart },
+          to: { compId, pinId },
+          colorType: AppState.activeWireColor,
+          viaPipes,
+          pathPoints: []
+        });
+        SoundFX.click();
+        setStatus(
+          viaPipes.length > 0
+            ? '✅ 已完成配電管內部布線！（若需刪除導線，請對該線段快速點擊兩下）'
+            : '已完成自動直角布線！（若需刪除導線，請對該線段快速點擊兩下）'
+        );
+      } else {
+        setStatus('這兩個端子之間已經連接過導線囉！');
+      }
+
+      AppState.wiringStart = null;
+      AppState.wiringViaPipes = [];
+      routeAllWires();
+      simulateCircuit();
+    }
+
+    // 渲染所有導線至 SVG 圖層
+    function renderWires() {
+      els.wireSvg.innerHTML = '';
+
+      for (const wire of AppState.wires) {
+        if (!wire.pathPoints || wire.pathPoints.length < 2) continue;
+
+        const style = WIRE_STYLES[wire.colorType] || WIRE_STYLES.live_red;
+        const d = wire.pathPoints
+          .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+          .join(' ');
+
+        const isSelected = AppState.selectedWireId === wire.id;
+        const fromKey = `${wire.from.compId}:${wire.from.pinId}`;
+        const isLive = AppState.powerOn && AppState.showLiveOverlay && AppState.liveNodes.has(fromKey);
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', `wire-group pointer-events-auto ${isSelected ? 'wire-selected' : ''}`);
+        g.dataset.wireId = wire.id;
+
+        // 1. 寬鬆的透明感應區（方便國中生滑鼠或觸控雙擊選中）
+        const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hitPath.setAttribute('d', d);
+        hitPath.setAttribute('fill', 'none');
+        hitPath.setAttribute('stroke', 'transparent');
+        hitPath.setAttribute('stroke-width', '15');
+        hitPath.setAttribute('stroke-linejoin', 'round');
+
+        // 2. 懸停/選取外光暈
+        const haloPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        haloPath.setAttribute('class', 'wire-hover-halo');
+        haloPath.setAttribute('d', d);
+        haloPath.setAttribute('fill', 'none');
+        haloPath.setAttribute('stroke', 'transparent');
+        haloPath.setAttribute('stroke-width', '10');
+        haloPath.setAttribute('stroke-linejoin', 'round');
+        haloPath.setAttribute('stroke-linecap', 'round');
+
+        // 3. 外框線（特別讓白色中性線在淺白畫布上清晰銳利）
+        const outerPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        outerPath.setAttribute('d', d);
+        outerPath.setAttribute('fill', 'none');
+        outerPath.setAttribute('stroke', style.outerStroke);
+        outerPath.setAttribute('stroke-width', wire.colorType === 'neutral_white' ? '5.2' : '4.4');
+        outerPath.setAttribute('stroke-linejoin', 'round');
+        outerPath.setAttribute('stroke-linecap', 'round');
+
+        // 4. 導線本體色
+        const innerPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        innerPath.setAttribute('d', d);
+        innerPath.setAttribute('fill', 'none');
+        innerPath.setAttribute('stroke', style.stroke);
+        innerPath.setAttribute('stroke-width', '3.0');
+        innerPath.setAttribute('stroke-linejoin', 'round');
+        innerPath.setAttribute('stroke-linecap', 'round');
+
+        g.appendChild(haloPath);
+        g.appendChild(outerPath);
+        g.appendChild(innerPath);
+
+        // 5. 若送電且該導線帶 110V 火線電位，疊加動態電流提示
+        if (isLive) {
+          const flowPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          flowPath.setAttribute('d', d);
+          flowPath.setAttribute('fill', 'none');
+          flowPath.setAttribute('stroke', '#FEF08A');
+          flowPath.setAttribute('stroke-width', '2');
+          flowPath.setAttribute('stroke-linejoin', 'round');
+          flowPath.setAttribute('class', 'wire-energized-flow pointer-events-none');
+          g.appendChild(flowPath);
+        }
+
+        // 端點壓接圓點
+        const pStart = wire.pathPoints[0];
+        const pEnd = wire.pathPoints[wire.pathPoints.length - 1];
+        [pStart, pEnd].forEach(pt => {
+          const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          dot.setAttribute('cx', pt.x);
+          dot.setAttribute('cy', pt.y);
+          dot.setAttribute('r', '3.5');
+          dot.setAttribute('fill', style.stroke);
+          dot.setAttribute('stroke', style.outerStroke);
+          dot.setAttribute('stroke-width', '1.2');
+          g.appendChild(dot);
+        });
+
+        g.appendChild(hitPath);
+
+        // 單擊選取導線
+        g.addEventListener('click', e => {
+          e.stopPropagation();
+          AppState.selectedWireId = wire.id;
+          AppState.selectedCompId = null;
+          AppState.selectedImageId = null;
+          updateFloatingToolbar();
+          renderSceneImages();
+          renderWires();
+          setStatus('已選取導線：若要刪除此導線，請對該線段「快速點擊兩下」');
+        });
+
+        // 雙擊刪除防呆機制（必須快速點擊兩下並確認）
+        g.addEventListener('dblclick', e => {
+          e.stopPropagation();
+          showModal({
+            title: '確定刪除此導線？',
+            subtitle: '導線刪除防呆確認',
+            type: 'danger',
+            confirmText: '確定刪除',
+            cancelText: '保留導線',
+            message: `您即將移除這條 <strong>${style.name}</strong>，刪除後電路將立即重新計算。確定要執行嗎？`,
+            onConfirm: () => {
+              AppState.wires = AppState.wires.filter(w => w.id !== wire.id);
+              AppState.selectedWireId = null;
+              routeAllWires();
+              simulateCircuit();
+              setStatus('已刪除指定導線');
+            }
+          });
+        });
+
+        els.wireSvg.appendChild(g);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 9. 元件選取與變形工具列 (旋轉 / 水平翻轉 / 縮放或直管調長 / 分離 / 刪除)
+     * =========================================================================
+     */
+    function selectComponent(compId) {
+      AppState.selectedCompId = compId;
+      AppState.selectedWireId = null;
+      AppState.selectedImageId = null;
+      renderAllComponents();
+      renderSceneImages();
+      renderWires();
+    }
+
+    function updateFloatingToolbar() {
+      const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
+      if (!comp) {
+        els.toolbar.classList.add('hidden');
+        return;
+      }
+      const def = COMPONENT_DEFS[comp.type];
+      const box = getComponentBBox(comp);
+      els.tbName.textContent = comp.groupId ? `${def.shortName} (已群組)` : def.shortName;
+
+      // 配電管旋轉每次 45° 以配合 45° 彎頭；一般電機元件每次 90°
+      els.tbRotateLabel.textContent = def.isPipe ? '旋轉45°' : '旋轉';
+
+      // 直管只可調整長度、不可變粗；其他配電管接頭固定標準管徑不可縮放
+      if (def.lengthAdjustable) {
+        els.tbScaleGroup.classList.remove('hidden');
+        els.tbScaleDown.disabled = false;
+        els.tbScaleUp.disabled = false;
+        els.tbScaleDown.classList.remove('opacity-30', 'cursor-not-allowed');
+        els.tbScaleUp.classList.remove('opacity-30', 'cursor-not-allowed');
+        els.tbScaleVal.textContent = `${comp.length || def.width}px`;
+      } else if (def.isPipe) {
+        els.tbScaleGroup.classList.remove('hidden');
+        els.tbScaleDown.disabled = true;
+        els.tbScaleUp.disabled = true;
+        els.tbScaleDown.classList.add('opacity-30', 'cursor-not-allowed');
+        els.tbScaleUp.classList.add('opacity-30', 'cursor-not-allowed');
+        els.tbScaleVal.textContent = '標準徑';
+      } else {
+        els.tbScaleGroup.classList.remove('hidden');
+        els.tbScaleDown.disabled = false;
+        els.tbScaleUp.disabled = false;
+        els.tbScaleDown.classList.remove('opacity-30', 'cursor-not-allowed');
+        els.tbScaleUp.classList.remove('opacity-30', 'cursor-not-allowed');
+        els.tbScaleVal.textContent = `${Math.round(comp.scale * 100)}%`;
+      }
+
+      // 若為已群組的配電管，顯示「分離」按鈕
+      if (def.isPipe && comp.groupId) {
+        els.tbUngroup.classList.remove('hidden');
+      } else {
+        els.tbUngroup.classList.add('hidden');
+      }
+
+      els.toolbar.classList.remove('hidden');
+      const tbRect = els.toolbar.getBoundingClientRect();
+      const vpRect = els.viewport.getBoundingClientRect();
+
+      // 將元件世界座標包圍盒轉換為視口座標，確保任何縮放比例下工具列都精準跟隨
+      const leftV = box.left * AppState.zoom + AppState.panX;
+      const rightV = box.right * AppState.zoom + AppState.panX;
+      const topV = box.top * AppState.zoom + AppState.panY;
+      const bottomV = box.bottom * AppState.zoom + AppState.panY;
+
+      let left = (leftV + rightV) / 2 - tbRect.width / 2;
+      let top = topV - tbRect.height - 12;
+      if (top < 8) top = bottomV + 12;
+      left = Math.max(8, Math.min(vpRect.width - tbRect.width - 8, left));
+      top = Math.max(8, Math.min(vpRect.height - tbRect.height - 8, top));
+
+      els.toolbar.style.left = `${left}px`;
+      els.toolbar.style.top = `${top}px`;
+    }
+
+    // 綁定變形按鈕
+    document.getElementById('tb-rotate').addEventListener('click', () => {
+      const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
+      if (!comp) return;
+      const def = COMPONENT_DEFS[comp.type];
+      const angleStep = def.isPipe ? 45 : 90;
+
+      if (def.isPipe && comp.groupId) {
+        // 已群組的配電管一起繞群組中心旋轉
+        const groupComps = AppState.components.filter(c => c.groupId === comp.groupId);
+        const centers = groupComps.map(c => getPipeWorldCenter(c));
+        const gcx = centers.reduce((s, p) => s + p.x, 0) / centers.length;
+        const gcy = centers.reduce((s, p) => s + p.y, 0) / centers.length;
+        const rad = (angleStep * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        groupComps.forEach((c, idx) => {
+          const sz = getCompSize(c);
+          const dx = centers[idx].x - gcx;
+          const dy = centers[idx].y - gcy;
+          const newCx = gcx + (dx * cos - dy * sin);
+          const newCy = gcy + (dx * sin + dy * cos);
+          c.x = newCx - sz.width / 2;
+          c.y = newCy - sz.height / 2;
+          c.rotation = (c.rotation + angleStep) % 360;
+        });
+      } else {
+        comp.rotation = (comp.rotation + angleStep) % 360;
+        if (def.isPipe) {
+          trySnapAndGroupPipes([comp]);
+        }
+      }
+
+      SoundFX.click();
+      routeAllWires();
+      renderAllComponents();
+      renderWires();
+    });
+
+    // 水平翻轉按鈕
+    document.getElementById('tb-flip').addEventListener('click', () => {
+      const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
+      if (!comp) return;
+      const def = COMPONENT_DEFS[comp.type];
+
+      if (def.isPipe && comp.groupId) {
+        const groupComps = AppState.components.filter(c => c.groupId === comp.groupId);
+        const centers = groupComps.map(c => getPipeWorldCenter(c));
+        const gcx = centers.reduce((s, p) => s + p.x, 0) / centers.length;
+        groupComps.forEach((c, idx) => {
+          const sz = getCompSize(c);
+          const newCx = gcx - (centers[idx].x - gcx);
+          c.x = newCx - sz.width / 2;
+          c.flipX = !c.flipX;
+          c.rotation = (360 - c.rotation) % 360;
+        });
+      } else {
+        comp.flipX = !comp.flipX;
+        if (def.isPipe) {
+          trySnapAndGroupPipes([comp]);
+        }
+      }
+
+      SoundFX.click();
+      routeAllWires();
+      renderAllComponents();
+      renderWires();
+    });
+
+    // 縮放或調整直管長度（直管只伸縮長度、固定管徑不變粗）
+    function adjustSelectedScaleOrLength(stepSign) {
+      const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
+      if (!comp) return;
+      const def = COMPONENT_DEFS[comp.type];
+
+      if (def.lengthAdjustable) {
+        const oldCenter = getPipeWorldCenter(comp);
+        const curLen = comp.length || def.width;
+        const nextLen = Math.max(48, Math.min(480, curLen + stepSign * 16));
+        if (nextLen === curLen) return;
+        comp.length = nextLen;
+        comp.x = oldCenter.x - nextLen / 2;
+        comp.y = oldCenter.y - def.height / 2;
+        trySnapAndGroupPipes([comp]);
+      } else if (!def.isPipe) {
+        comp.scale = Math.max(0.6, Math.min(1.8, +(comp.scale + stepSign * 0.1).toFixed(2)));
+      } else {
+        return;
+      }
+
+      SoundFX.click();
+      routeAllWires();
+      renderAllComponents();
+      renderWires();
+    }
+
+    els.tbScaleDown.addEventListener('click', () => adjustSelectedScaleOrLength(-1));
+    els.tbScaleUp.addEventListener('click', () => adjustSelectedScaleOrLength(1));
+
+    // 分離配電管群組按鈕
+    els.tbUngroup.addEventListener('click', () => {
+      const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
+      if (!comp || !comp.groupId) return;
+      const oldGroupId = comp.groupId;
+      comp.groupId = null;
+
+      // 若原群組僅剩 1 支管件，一併取消群組標記
+      const remaining = AppState.components.filter(c => c.groupId === oldGroupId);
+      if (remaining.length <= 1) {
+        remaining.forEach(c => { c.groupId = null; });
+      }
+
+      SoundFX.click();
+      renderAllComponents();
+      setStatus('已將選取的配電管從群組分離，現在可單獨拖曳移動');
+    });
+
+    // 刪除選取元件按鈕
+    document.getElementById('tb-delete').addEventListener('click', () => {
+      const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
+      if (!comp) return;
+      const cid = comp.id;
+      const oldGroupId = comp.groupId;
+
+      AppState.components = AppState.components.filter(c => c.id !== cid);
+      AppState.wires = AppState.wires
+        .filter(w => w.from.compId !== cid && w.to.compId !== cid)
+        .map(w => ({
+          ...w,
+          viaPipes: (w.viaPipes || []).filter(pid => pid !== cid)
+        }));
+
+      if (oldGroupId) {
+        const remaining = AppState.components.filter(c => c.groupId === oldGroupId);
+        if (remaining.length <= 1) {
+          remaining.forEach(c => { c.groupId = null; });
+        }
+      }
+
+      if (AppState.wiringStart && AppState.wiringStart.compId === cid) {
+        AppState.wiringStart = null;
+        AppState.wiringViaPipes = [];
+      }
+      AppState.wiringViaPipes = AppState.wiringViaPipes.filter(pid => pid !== cid);
+      AppState.selectedCompId = null;
+
+      SoundFX.click();
+      routeAllWires();
+      simulateCircuit();
+      setStatus(`已刪除「${COMPONENT_DEFS[comp.type].shortName}」`);
+    });
+
+    /**
+     * =========================================================================
+     * 10. 全域控制項事件（導線選色、送電/斷電、清空畫布、拖放、平移與縮放）
+     * =========================================================================
+     */
+
+    // 導線顏色選擇器
+    document.querySelectorAll('#wire-color-selector .wire-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const wireType = btn.dataset.wireType;
+        if (!WIRE_STYLES[wireType]) return;
+        AppState.activeWireColor = wireType;
+
+        document.querySelectorAll('#wire-color-selector .wire-btn').forEach(b => {
+          const active = b.dataset.wireType === wireType;
+          b.classList.toggle('border-2', active);
+          b.classList.toggle('border-blue-600', active);
+          b.classList.toggle('bg-blue-50/60', active);
+          b.classList.toggle('border', !active);
+          b.classList.toggle('border-slate-200', !active);
+          b.classList.toggle('bg-white', !active);
+        });
+
+        const st = WIRE_STYLES[wireType];
+        els.wireBadge.textContent = st.name;
+        els.wireBadge.className = `text-[10px] font-semibold px-1.5 py-0.5 rounded border ${st.badgeClass}`;
+        SoundFX.click();
+        setStatus(`已切換導線顏色為：${st.name}`);
+      });
+    });
+
+    // 更新送電 / 斷電按鈕樣式與狀態
+    function updatePowerUI() {
+      if (AppState.powerOn) {
+        els.powerBtn.className = 'flex items-center gap-2.5 px-4 py-2 rounded-xl font-bold text-sm transition-all shadow-sm border bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700 active:scale-95 shrink-0';
+        els.powerLed.className = 'w-2.5 h-2.5 rounded-full bg-yellow-300 shadow-[0_0_8px_#FDE047]';
+        els.powerBtnText.textContent = '⚡ 送電中 (點此斷電)';
+      } else {
+        els.powerBtn.className = 'flex items-center gap-2.5 px-4 py-2 rounded-xl font-bold text-sm transition-all shadow-sm border bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200 active:scale-95 shrink-0';
+        els.powerLed.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+        els.powerBtnText.textContent = '斷電中 (點此送電)';
+      }
+    }
+
+    // 送電 / 斷電主控切換
+    els.powerBtn.addEventListener('click', () => {
+      AppState.powerOn = !AppState.powerOn;
+      AppState.wiringStart = null;
+      AppState.wiringViaPipes = [];
+      updatePowerUI();
+
+      if (AppState.powerOn) {
+        SoundFX.powerOn();
+        const hasNFB = AppState.components.some(c => c.type === 'nfb');
+        setStatus(
+          hasNFB
+            ? '⚡ 系統已送電！可直接點擊畫布上的開關與按鈕進行互動測試'
+            : '⚡ 系統已送電，但畫布上尚未放置「110V 無熔絲開關 (NFB)」作為電源'
+        );
+      } else {
+        SoundFX.click();
+        setStatus('系統已切斷電源，可安全進行配線修改');
+      }
+      simulateCircuit();
+    });
+
+    // 切換是否顯示帶電火線流動路徑
+    const liveOverlayCheckbox = document.getElementById('toggle-live-overlay');
+    if (liveOverlayCheckbox) {
+      liveOverlayCheckbox.addEventListener('change', e => {
+        AppState.showLiveOverlay = e.target.checked;
+        renderWires();
+      });
+    }
+
+    // 清空畫布（附安全確認視窗）
+    document.getElementById('btn-clear-canvas').addEventListener('click', () => {
+      if (AppState.components.length === 0 && AppState.wires.length === 0 && AppState.sceneImages.length === 0) {
+        setStatus('畫布目前已經是空白狀態');
+        return;
+      }
+      showModal({
+        title: '確定清空整個畫布？',
+        subtitle: '此操作將移除所有元件、導線與情境圖片',
+        type: 'danger',
+        confirmText: '確定清空',
+        cancelText: '取消',
+        message: '清空畫布後，目前放置的所有電機元件、配電管、導線與匯入的情境圖片皆會被移除。如果您想保留目前作品，請先點擊「另存新檔」。',
+        onConfirm: () => {
+          AppState.components = [];
+          AppState.wires = [];
+          AppState.sceneImages = [];
+          AppState.selectedCompId = null;
+          AppState.selectedWireId = null;
+          AppState.selectedImageId = null;
+          AppState.wiringStart = null;
+          AppState.wiringViaPipes = [];
+          AppState.powerOn = false;
+          updatePowerUI();
+          resetCanvasView();
+          renderAllComponents();
+          renderSceneImages();
+          renderWires();
+          setStatus('已清空畫布，回到空白沙盒模式');
+        }
+      });
+    });
+
+    // 從左側元件庫拖放 (Drag & Drop) 元件至右側畫布
+    els.viewport.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    });
+
+    els.viewport.addEventListener('drop', e => {
+      e.preventDefault();
+      const type = e.dataTransfer.getData('text/plain');
+      if (!type || !COMPONENT_DEFS[type]) return;
+      const def = COMPONENT_DEFS[type];
+      const worldPt = screenToWorld(e.clientX, e.clientY);
+      addComponent(type, worldPt.x - def.width / 2, worldPt.y - def.height / 2);
+    });
+
+    // 畫布空白處點擊（取消選取與布線）與拖曳平移 (Pan)
+    let isPanning = false;
+    let panStartClientX = 0;
+    let panStartClientY = 0;
+    let panOrigX = 0;
+    let panOrigY = 0;
+    let panMoved = false;
+
+    els.viewport.addEventListener('pointerdown', e => {
+      // 忽略點擊在工具列或縮放控制列上的事件
+      if (e.target.closest('#comp-toolbar') || e.target.closest('#img-toolbar') || e.target.closest('#zoom-controls')) return;
+      if (e.button !== 0 && e.button !== 1) return;
+
+      isPanning = true;
+      panMoved = false;
+      panStartClientX = e.clientX;
+      panStartClientY = e.clientY;
+      panOrigX = AppState.panX;
+      panOrigY = AppState.panY;
+      els.viewport.style.cursor = 'grabbing';
+    });
+
+    window.addEventListener('pointermove', e => {
+      if (!isPanning) return;
+      const dx = e.clientX - panStartClientX;
+      const dy = e.clientY - panStartClientY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) panMoved = true;
+      AppState.panX = panOrigX + dx;
+      AppState.panY = panOrigY + dy;
+      applyCanvasTransform();
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!isPanning) return;
+      isPanning = false;
+      els.viewport.style.cursor = 'default';
+
+      // 若只是輕點空白處（未拖曳），則取消選取與布線狀態
+      if (!panMoved) {
+        if (AppState.selectedCompId || AppState.selectedWireId || AppState.selectedImageId || AppState.wiringStart) {
+          AppState.selectedCompId = null;
+          AppState.selectedWireId = null;
+          AppState.selectedImageId = null;
+          AppState.wiringStart = null;
+          AppState.wiringViaPipes = [];
+          renderAllComponents();
+          renderSceneImages();
+          renderWires();
+        }
+      }
+    });
+
+    // 滑鼠滾輪以游標位置為中心縮放 (Zoom In / Zoom Out)
+    els.viewport.addEventListener('wheel', e => {
+      e.preventDefault();
+      const rect = els.viewport.getBoundingClientRect();
+      const vx = e.clientX - rect.left;
+      const vy = e.clientY - rect.top;
+      const delta = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+      zoomAtViewportPoint(AppState.zoom + delta, vx, vy);
+    }, { passive: false });
+
+    // 觸控螢幕雙指捏合縮放 (Pinch-to-Zoom)
+    let pinchStartDist = null;
+    let pinchStartZoom = 1;
+    els.viewport.addEventListener('touchstart', e => {
+      if (e.touches.length === 2) {
+        isPanning = false;
+        const t1 = e.touches[0], t2 = e.touches[1];
+        pinchStartDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        pinchStartZoom = AppState.zoom;
+      }
+    }, { passive: true });
+
+    els.viewport.addEventListener('touchmove', e => {
+      if (e.touches.length === 2 && pinchStartDist) {
+        e.preventDefault();
+        const t1 = e.touches[0], t2 = e.touches[1];
+        const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        const rect = els.viewport.getBoundingClientRect();
+        const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
+        zoomAtViewportPoint(pinchStartZoom * (dist / pinchStartDist), midX, midY);
+      }
+    }, { passive: false });
+
+    els.viewport.addEventListener('touchend', e => {
+      if (e.touches.length < 2) pinchStartDist = null;
+    });
+
+    // 右下角縮放控制列按鈕事件
+    els.zoomOutBtn.addEventListener('click', () => zoomByStep(-ZOOM_STEP));
+    els.zoomInBtn.addEventListener('click', () => zoomByStep(ZOOM_STEP));
+    els.zoomResetBtn.addEventListener('click', () => {
+      resetCanvasView();
+      setStatus('畫布縮放比例已重設為 100%');
+    });
+    els.zoomFitBtn.addEventListener('click', fitCanvasToContent);
+
+    // 鍵盤快速鍵 (ESC 取消布線 / Delete 刪除選取元件 / Ctrl+加減號縮放畫布 / Ctrl+S 另存新檔)
+    window.addEventListener('keydown', e => {
+      // 若使用者正在對話框輸入檔名，不攔截退格鍵或刪除鍵
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
+      const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        openSaveAsModal();
+        return;
+      }
+
+      if (isTyping) return;
+
+      if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
+        e.preventDefault();
+        zoomByStep(ZOOM_STEP);
+        return;
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+        e.preventDefault();
+        zoomByStep(-ZOOM_STEP);
+        return;
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault();
+        resetCanvasView();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        AppState.wiringStart = null;
+        AppState.wiringViaPipes = [];
+        AppState.selectedCompId = null;
+        AppState.selectedImageId = null;
+        renderAllComponents();
+        renderSceneImages();
+        setStatus('已取消目前操作');
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (AppState.selectedCompId) {
+          document.getElementById('tb-delete').click();
+        } else if (AppState.selectedImageId) {
+          deleteSceneImage(AppState.selectedImageId);
+        }
+      }
+    });
+
+    /**
+     * =========================================================================
+     * 10.5 專案另存新檔 (Save As) 與載入檔案 (Load JSON) 功能
+     *      完整保留元件變形、配電管長度與群組、導線顏色與配電管走線路徑、畫布視角
+     * =========================================================================
+     */
+
+    // 產生預設含時間戳記的檔名
+    function getDefaultProjectFileName() {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `室內配線圖_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+    }
+
+    // 整理並序列化目前畫布資料
+    function buildProjectPayload(projectName) {
+      return {
+        app: 'indoor-wiring-simulator',
+        version: 1,
+        projectName,
+        savedAt: new Date().toISOString(),
+        nextId: AppState.nextId,
+        view: {
+          zoom: AppState.zoom,
+          panX: AppState.panX,
+          panY: AppState.panY
+        },
+        components: AppState.components.map(c => ({
+          id: c.id,
+          type: c.type,
+          x: c.x,
+          y: c.y,
+          rotation: c.rotation || 0,
+          flipX: Boolean(c.flipX),
+          scale: c.scale || 1,
+          length: c.length,
+          groupId: c.groupId || null,
+          state: {
+            ...COMPONENT_DEFS[c.type].defaultState(),
+            ...(c.state || {}),
+            // 存檔時重置暫態通電與按鈕按壓狀態，保留開關切換位置
+            powered: c.state && c.state.powered !== undefined ? false : undefined,
+            energized: c.state && c.state.energized !== undefined ? false : undefined,
+            pressed: c.state && c.state.pressed !== undefined ? false : undefined,
+            isTripped: c.state && c.state.isTripped !== undefined ? false : undefined
+          }
+        })),
+        wires: AppState.wires.map(w => ({
+          id: w.id,
+          from: { compId: w.from.compId, pinId: w.from.pinId },
+          to: { compId: w.to.compId, pinId: w.to.pinId },
+          colorType: w.colorType || 'live_red',
+          viaPipes: Array.isArray(w.viaPipes) ? [...w.viaPipes] : []
+        })),
+        sceneImages: AppState.sceneImages.map(img => ({
+          id: img.id,
+          name: img.name,
+          dataUrl: img.dataUrl,
+          x: img.x,
+          y: img.y,
+          width: img.width,
+          height: img.height,
+          scale: img.scale,
+          opacity: img.opacity,
+          locked: Boolean(img.locked)
+        }))
+      };
+    }
+
+    // 執行下載 JSON 檔案
+    function triggerDownloadProject(rawName) {
+      const cleanName = (rawName || getDefaultProjectFileName())
+        .trim()
+        .replace(/[\\/:*?"<>|]/g, '_')
+        .replace(/\.json$/i, '') || getDefaultProjectFileName();
+      const fileName = `${cleanName}.json`;
+
+      const payload = buildProjectPayload(cleanName);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      SoundFX.click();
+      setStatus(`💾 已另存新檔「${fileName}」（共 ${payload.components.length} 個元件、${payload.wires.length} 條導線）`);
+    }
+
+    // 開啟「另存新檔」自訂檔名對話框
+    function openSaveAsModal() {
+      if (AppState.components.length === 0 && AppState.wires.length === 0 && AppState.sceneImages.length === 0) {
+        showModal({
+          title: '畫布目前為空白',
+          subtitle: '無法儲存空白檔案',
+          type: 'info',
+          showCancel: false,
+          confirmText: '我知道了',
+          message: '目前畫布上尚未放置任何元件、導線或情境圖片，請先建立內容後再執行「另存新檔」。'
+        });
+        return;
+      }
+
+      const defaultName = getDefaultProjectFileName();
+      showModal({
+        title: '另存新檔 (匯出配線檔)',
+        subtitle: '儲存為 .json 檔案以便下次載入繼續編輯',
+        type: 'info',
+        confirmText: '下載存檔',
+        cancelText: '取消',
+        message: `
+          <div class="space-y-3">
+            <p class="text-xs text-slate-600">請輸入檔案名稱，系統將完整保存所有元件位置、變形、配電管群組與導線走線設定：</p>
+            <div>
+              <label for="save-filename-input" class="block text-xs font-semibold text-slate-700 mb-1">檔案名稱</label>
+              <div class="flex items-center gap-1.5">
+                <input id="save-filename-input" type="text" value="${defaultName}"
+                  class="flex-1 px-3 py-2 text-sm text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                <span class="text-xs font-mono font-semibold text-slate-500 bg-slate-100 px-2 py-2 rounded-lg border border-slate-200">.json</span>
+              </div>
+            </div>
+            <div class="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+              目前內容：<strong>${AppState.components.length}</strong> 個元件/配電管、<strong>${AppState.wires.length}</strong> 條導線
+            </div>
+          </div>
+        `,
+        onConfirm: () => {
+          const input = document.getElementById('save-filename-input');
+          triggerDownloadProject(input ? input.value : defaultName);
+        }
+      });
+
+      // 自動聚焦並全選檔名，支援直接按 Enter 儲存
+      setTimeout(() => {
+        const input = document.getElementById('save-filename-input');
+        if (input) {
+          input.focus();
+          input.select();
+          input.addEventListener('keydown', ev => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              document.getElementById('modal-btn-confirm').click();
+            }
+          });
+        }
+      }, 30);
+    }
+
+    // 載入並還原已儲存的 JSON 配線檔案
+    function applyLoadedProjectData(data, fileName) {
+      if (!data || !Array.isArray(data.components) || !Array.isArray(data.wires)) {
+        throw new Error('檔案缺少必要的 components 或 wires 欄位');
+      }
+
+      const validCompIds = new Set();
+      const loadedComponents = [];
+      let maxNumericId = Number.isFinite(data.nextId) ? data.nextId : 1;
+
+      const trackMaxId = idStr => {
+        if (typeof idStr !== 'string') return;
+        const m = idStr.match(/(\d+)$/);
+        if (m) maxNumericId = Math.max(maxNumericId, parseInt(m[1], 10) + 1);
+      };
+
+      for (const raw of data.components) {
+        if (!raw || !COMPONENT_DEFS[raw.type]) continue;
+        const def = COMPONENT_DEFS[raw.type];
+        const cid = raw.id || `comp_${maxNumericId++}`;
+        trackMaxId(cid);
+        if (raw.groupId) trackMaxId(raw.groupId);
+        validCompIds.add(cid);
+
+        loadedComponents.push({
+          id: cid,
+          type: raw.type,
+          x: Number.isFinite(raw.x) ? raw.x : 64,
+          y: Number.isFinite(raw.y) ? raw.y : 64,
+          rotation: Number.isFinite(raw.rotation) ? raw.rotation : 0,
+          flipX: Boolean(raw.flipX),
+          scale: Number.isFinite(raw.scale) ? Math.max(0.6, Math.min(1.8, raw.scale)) : 1,
+          length: def.lengthAdjustable
+            ? Math.max(48, Math.min(480, Number.isFinite(raw.length) ? raw.length : def.width))
+            : undefined,
+          groupId: raw.groupId || null,
+          state: {
+            ...def.defaultState(),
+            ...(raw.state || {}),
+            powered: def.defaultState().powered !== undefined ? false : undefined,
+            energized: def.defaultState().energized !== undefined ? false : undefined,
+            pressed: def.defaultState().pressed !== undefined ? false : undefined,
+            isTripped: def.defaultState().isTripped !== undefined ? false : undefined
+          }
+        });
+      }
+
+      const loadedWires = [];
+      for (const rawW of data.wires) {
+        if (!rawW || !rawW.from || !rawW.to) continue;
+        if (!validCompIds.has(rawW.from.compId) || !validCompIds.has(rawW.to.compId)) continue;
+
+        const wid = rawW.id || `wire_${maxNumericId++}`;
+        trackMaxId(wid);
+        const colorType = WIRE_STYLES[rawW.colorType] ? rawW.colorType : 'live_red';
+        const viaPipes = Array.isArray(rawW.viaPipes)
+          ? rawW.viaPipes.filter(pid => validCompIds.has(pid))
+          : [];
+
+        loadedWires.push({
+          id: wid,
+          from: { compId: rawW.from.compId, pinId: rawW.from.pinId },
+          to: { compId: rawW.to.compId, pinId: rawW.to.pinId },
+          colorType,
+          viaPipes,
+          pathPoints: []
+        });
+      }
+
+      const loadedSceneImages = [];
+      if (Array.isArray(data.sceneImages)) {
+        for (const rawImg of data.sceneImages) {
+          if (!rawImg || typeof rawImg.dataUrl !== 'string') continue;
+          const iid = rawImg.id || `img_${maxNumericId++}`;
+          trackMaxId(iid);
+          loadedSceneImages.push({
+            id: iid,
+            name: rawImg.name || '情境圖片.png',
+            dataUrl: rawImg.dataUrl,
+            x: Number.isFinite(rawImg.x) ? rawImg.x : 32,
+            y: Number.isFinite(rawImg.y) ? rawImg.y : 32,
+            width: Number.isFinite(rawImg.width) ? rawImg.width : 400,
+            height: Number.isFinite(rawImg.height) ? rawImg.height : 300,
+            scale: Number.isFinite(rawImg.scale) ? Math.max(IMG_SCALE_MIN, Math.min(IMG_SCALE_MAX, rawImg.scale)) : 1,
+            opacity: Number.isFinite(rawImg.opacity) ? Math.max(0.15, Math.min(1, rawImg.opacity)) : 1,
+            locked: Boolean(rawImg.locked)
+          });
+        }
+      }
+
+      // 還原至全域狀態（載入時安全預設為斷電狀態）
+      AppState.components = loadedComponents;
+      AppState.wires = loadedWires;
+      AppState.sceneImages = loadedSceneImages;
+      AppState.nextId = maxNumericId;
+      AppState.selectedCompId = null;
+      AppState.selectedWireId = null;
+      AppState.selectedImageId = null;
+      AppState.wiringStart = null;
+      AppState.wiringViaPipes = [];
+      AppState.powerOn = false;
+      updatePowerUI();
+
+      // 還原先前儲存的縮放與平移視角
+      if (data.view && Number.isFinite(data.view.zoom)) {
+        AppState.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, data.view.zoom));
+        AppState.panX = Number.isFinite(data.view.panX) ? data.view.panX : 0;
+        AppState.panY = Number.isFinite(data.view.panY) ? data.view.panY : 0;
+        applyCanvasTransform();
+      } else {
+        resetCanvasView();
+      }
+
+      routeAllWires();
+      simulateCircuit();
+      renderSceneImages();
+      SoundFX.click();
+      setStatus(`📂 已成功載入「${fileName}」（${loadedComponents.length} 個元件、${loadedWires.length} 條導線），請按下送電進行測試`);
+    }
+
+    function handleLoadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const executeLoad = () => {
+            try {
+              applyLoadedProjectData(parsed, file.name);
+            } catch (err) {
+              showModal({
+                title: '載入檔案失敗',
+                subtitle: '檔案格式不符',
+                type: 'danger',
+                showCancel: false,
+                confirmText: '確定',
+                message: `無法解析「<strong>${file.name}</strong>」，請確認這是從本模擬平台另存新檔匯出的 <code>.json</code> 配線檔。`
+              });
+            }
+          };
+
+          // 若目前畫布已有內容，提示覆蓋確認避免誤蓋作品
+          if (AppState.components.length > 0 || AppState.wires.length > 0 || AppState.sceneImages.length > 0) {
+            showModal({
+              title: '載入檔案並覆蓋目前畫布？',
+              subtitle: `即將載入：${file.name}`,
+              type: 'info',
+              confirmText: '確定載入',
+              cancelText: '取消',
+              message: `載入「<strong>${file.name}</strong>」將會取代目前畫布上的所有元件與導線。如果您還沒存檔，建議先點取消並執行「另存新檔」。`,
+              onConfirm: executeLoad
+            });
+          } else {
+            executeLoad();
+          }
+        } catch (err) {
+          showModal({
+            title: '載入檔案失敗',
+            subtitle: 'JSON 格式錯誤',
+            type: 'danger',
+            showCancel: false,
+            confirmText: '確定',
+            message: `「<strong>${file.name}</strong>」不是有效的 JSON 配線檔案，請重新選擇正確的存檔。`
+          });
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    // 綁定另存新檔與載入檔案按鈕事件
+    els.saveFileBtn.addEventListener('click', openSaveAsModal);
+    els.loadFileBtn.addEventListener('click', () => {
+      els.fileLoadInput.value = '';
+      els.fileLoadInput.click();
+    });
+    els.fileLoadInput.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleLoadFile(file);
+    });
+
+    // 視窗縮放時重新對齊導線
+    window.addEventListener('resize', () => {
+      routeAllWires();
+      renderWires();
+      updateFloatingToolbar();
+      updateImageToolbar();
+    });
+
+    // 內建教學範例載入器
+    els.presetSelect.addEventListener('change', e => {
+      const val = e.target.value;
+      if (!val) return;
+      e.target.value = '';
+
+      // 先清空
+      AppState.components = [];
+      AppState.wires = [];
+      AppState.selectedCompId = null;
+      AppState.wiringStart = null;
+      AppState.wiringViaPipes = [];
+      AppState.powerOn = false;
+      updatePowerUI();
+
+      if (val === 'single_lamp') {
+        addComponent('nfb', 80, 112, { id: 'p_nfb' });
+        addComponent('sw1', 272, 240, { id: 'p_sw1' });
+        addComponent('bulb', 480, 112, { id: 'p_bulb' });
+        AppState.wires = [
+          { id: 'w1', from: { compId: 'p_nfb', pinId: 'L' }, to: { compId: 'p_sw1', pinId: '0' }, colorType: 'live_red' },
+          { id: 'w2', from: { compId: 'p_sw1', pinId: '1' }, to: { compId: 'p_bulb', pinId: '1' }, colorType: 'control_yellow' },
+          { id: 'w3', from: { compId: 'p_bulb', pinId: '2' }, to: { compId: 'p_nfb', pinId: 'N' }, colorType: 'neutral_white' }
+        ];
+        setStatus('已載入「單切開關控制燈泡」範例，請按下「送電」並點擊開關測試！');
+      } else if (val === 'three_way') {
+        addComponent('nfb', 64, 96, { id: 'p_nfb' });
+        addComponent('sw3', 240, 240, { id: 'p_sw3a' });
+        addComponent('sw3', 448, 240, { id: 'p_sw3b' });
+        addComponent('fluorescent', 416, 80, { id: 'p_fl' });
+        AppState.wires = [
+          { id: 'w1', from: { compId: 'p_nfb', pinId: 'L' }, to: { compId: 'p_sw3a', pinId: '0' }, colorType: 'live_red' },
+          { id: 'w2', from: { compId: 'p_sw3a', pinId: '1' }, to: { compId: 'p_sw3b', pinId: '1' }, colorType: 'control_yellow' },
+          { id: 'w3', from: { compId: 'p_sw3a', pinId: '3' }, to: { compId: 'p_sw3b', pinId: '3' }, colorType: 'control_green' },
+          { id: 'w4', from: { compId: 'p_sw3b', pinId: '0' }, to: { compId: 'p_fl', pinId: '1' }, colorType: 'control_yellow' },
+          { id: 'w5', from: { compId: 'p_fl', pinId: '2' }, to: { compId: 'p_nfb', pinId: 'N' }, colorType: 'neutral_white' }
+        ];
+        setStatus('已載入「樓梯間三路開關雙控」範例，送電後兩顆三路開關皆可獨立控制日光燈！');
+      } else if (val === 'mc_latch') {
+        addComponent('nfb', 64, 80, { id: 'p_nfb' });
+        addComponent('pb', 224, 240, { id: 'p_pb' });
+        addComponent('mc', 384, 144, { id: 'p_mc' });
+        addComponent('fan', 576, 144, { id: 'p_fan' });
+        AppState.wires = [
+          { id: 'w1', from: { compId: 'p_nfb', pinId: 'L' }, to: { compId: 'p_pb', pinId: '1' }, colorType: 'live_red' },
+          { id: 'w2', from: { compId: 'p_pb', pinId: '1' }, to: { compId: 'p_mc', pinId: '3' }, colorType: 'live_red' },
+          { id: 'w3', from: { compId: 'p_mc', pinId: '3' }, to: { compId: 'p_mc', pinId: '2' }, colorType: 'live_red' },
+          { id: 'w4', from: { compId: 'p_pb', pinId: '2' }, to: { compId: 'p_mc', pinId: 'A1' }, colorType: 'control_yellow' },
+          { id: 'w5', from: { compId: 'p_mc', pinId: '4' }, to: { compId: 'p_mc', pinId: 'A1' }, colorType: 'control_green' },
+          { id: 'w6', from: { compId: 'p_mc', pinId: '1' }, to: { compId: 'p_fan', pinId: '1' }, colorType: 'control_yellow' },
+          { id: 'w7', from: { compId: 'p_mc', pinId: 'A2' }, to: { compId: 'p_nfb', pinId: 'N' }, colorType: 'neutral_white' },
+          { id: 'w8', from: { compId: 'p_fan', pinId: '2' }, to: { compId: 'p_nfb', pinId: 'N' }, colorType: 'neutral_white' }
+        ];
+        setStatus('已載入「電磁接觸器自保」範例：送電後按一下綠色按鈕 (PB)，MC 就會吸合自保並啟動電風扇！');
+      }
+
+      AppState.selectedCompId = null;
+      resetCanvasView();
+      routeAllWires();
+      simulateCircuit();
+    });
+
+    // 啟動初始化（維持預設空白沙盒模式）
+    initComponentLibrary();
+    applyCanvasTransform();
+    renderAllComponents();
+    renderSceneImages();
+    renderWires();
+  </script>
+</body>
+</html>
