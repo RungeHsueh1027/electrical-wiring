@@ -51,6 +51,16 @@
       transform-origin: 50px 52px;
     }
 
+    /* 門鈴鈴鎚敲擊震動動畫 */
+    @keyframes ringBell {
+      0%, 100% { transform: rotate(-12deg); }
+      50% { transform: rotate(12deg); }
+    }
+    .bell-ringing {
+      animation: ringBell 0.12s ease-in-out infinite;
+      transform-origin: 48px 72px;
+    }
+
     /* 電流流動虛線動畫（帶電火線提示） */
     @keyframes currentFlow {
       to { stroke-dashoffset: -24; }
@@ -252,12 +262,30 @@
         </div>
       </div>
 
-      <!-- 折疊式元件庫（預設全部收合 [+]） -->
-      <div class="flex-1 overflow-y-auto px-3 py-3 space-y-2.5" id="component-library">
-        <div class="text-[11px] font-semibold text-slate-400 px-1 uppercase tracking-wider flex items-center justify-between">
-          <span>元件庫 (拖曳或點擊加入)</span>
+      <!-- 左側可捲動主區域：上方為元件庫、下方為任務闖關情境題目 -->
+      <div id="sidebar-scroll-area" class="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+        <!-- 折疊式元件庫（預設全部收合 [+]） -->
+        <div class="space-y-2.5" id="component-library">
+          <div class="text-[11px] font-semibold text-slate-400 px-1 uppercase tracking-wider flex items-center justify-between">
+            <span>元件庫 (拖曳或點擊加入)</span>
+          </div>
+          <!-- 動態由 JS 渲染四大分類與情境圖片匯入，預設收合 [+] -->
         </div>
-        <!-- 動態由 JS 渲染四大分類與情境圖片匯入，預設收合 [+] -->
+
+        <!-- 分隔線與任務闖關情境題目（依難易程度分層） -->
+        <div class="pt-3 border-t border-slate-200 space-y-2.5" id="scenario-quests-section">
+          <div class="px-1 flex items-center justify-between">
+            <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 text-indigo-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+              </svg>
+              <span>任務闖關情境題目</span>
+            </span>
+            <span id="quest-progress-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">0 / 6 通關</span>
+          </div>
+          <!-- 動態由 JS 渲染各層級情境題目 -->
+          <div id="scenario-quest-list" class="space-y-2"></div>
+        </div>
       </div>
       <!-- 隱藏的 PNG 情境圖片選擇器 -->
       <input type="file" id="scene-img-input" accept=".png,image/png" class="hidden" />
@@ -429,6 +457,66 @@
           <p class="text-slate-400 text-xs mt-1">請展開左側元件庫，拖曳「無熔絲開關 (NFB)」與開關、負載、配電管至畫布開始接線</p>
         </div>
 
+        <!-- 左下角任務闖關情境資訊面板（點選左側題目時顯示，支援收合不遮擋畫布） -->
+        <div id="quest-hud" class="hidden absolute bottom-4 left-4 z-30 w-[330px] max-w-[calc(100vw-280px)] bg-white/95 backdrop-blur border border-indigo-200 shadow-xl rounded-2xl overflow-hidden transition-all">
+          <!-- 面板頂部標題列 -->
+          <div class="px-3.5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 text-white flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div id="quest-hud-tier" class="text-[10px] font-semibold text-indigo-100 truncate">第一層：基礎照明控制</div>
+              <div id="quest-hud-title" class="text-xs font-bold truncate">情境 1：教室燈光控制</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <span id="quest-hud-status" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">挑戰中</span>
+              <button id="quest-hud-toggle" title="收合 / 展開任務說明" class="p-1 rounded-lg hover:bg-white/20 transition text-white">
+                <svg id="quest-hud-toggle-icon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <button id="quest-hud-close" title="關閉任務面板" class="p-1 rounded-lg hover:bg-white/20 transition text-white">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 面板可收合內容區 -->
+          <div id="quest-hud-body" class="p-3.5 space-y-2.5 text-xs">
+            <!-- 任務說明 -->
+            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
+              <div class="text-[11px] font-bold text-slate-700 mb-0.5">📋 任務說明</div>
+              <p id="quest-hud-desc" class="text-slate-600 leading-relaxed text-[11px]"></p>
+              <!-- 額外條列配線要求（如綜合住宅配線的多項條件） -->
+              <ul id="quest-hud-specs" class="hidden mt-1.5 pt-1.5 border-t border-slate-200/70 space-y-0.5 text-[11px] text-slate-700"></ul>
+            </div>
+
+            <!-- 所需元件即時檢核 -->
+            <div>
+              <div class="text-[11px] font-bold text-slate-700 mb-1">🔌 所需元件檢核</div>
+              <div id="quest-hud-reqs" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <!-- 學習目標 / 學習重點 -->
+            <div>
+              <div id="quest-hud-goal-label" class="text-[11px] font-bold text-slate-700 mb-1">🎯 學習目標</div>
+              <ul id="quest-hud-goals" class="space-y-0.5 text-[11px] text-slate-600 pl-1"></ul>
+            </div>
+
+            <!-- 快捷操作與自動批改按鈕 -->
+            <div class="pt-1.5 border-t border-slate-100 flex items-center gap-1.5">
+              <button id="quest-btn-place" title="自動在畫布擺放本題所需的未接線元件" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 active:scale-95 transition">
+                放置題目元件
+              </button>
+              <button id="quest-btn-hint" title="查看接線觀念提示" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">
+                💡 提示
+              </button>
+              <button id="quest-btn-verify" title="自動檢測目前配線是否正確過關" class="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 transition shadow-xs">
+                ✓ 送出檢測
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- 右下角畫布縮放與視角控制列 (Zoom In / Zoom Out / Reset / Fit) -->
         <div id="zoom-controls" class="absolute bottom-4 right-4 z-30 flex items-center gap-1 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-xl p-1.5 text-slate-700">
           <button id="btn-zoom-out" title="縮小畫布 (Zoom Out / 滾輪向下)" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 active:scale-95 transition text-slate-700">
@@ -541,6 +629,33 @@
             osc1.connect(gain1); gain1.connect(c.destination);
             osc1.start(); osc1.stop(c.currentTime + 0.3);
           } catch (e) {}
+        },
+        // 門鈴叮咚響鈴聲
+        doorbell() {
+          try {
+            const c = getCtx(); if (!c) return;
+            const now = c.currentTime;
+            // 第一音：Ding (E5 = 659Hz)
+            const osc1 = c.createOscillator();
+            const g1 = c.createGain();
+            osc1.type = 'sine';
+            osc1.frequency.setValueAtTime(659.25, now);
+            g1.gain.setValueAtTime(0.22, now);
+            g1.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+            osc1.connect(g1); g1.connect(c.destination);
+            osc1.start(now); osc1.stop(now + 0.44);
+
+            // 第二音：Dong (C5 = 523Hz)
+            const osc2 = c.createOscillator();
+            const g2 = c.createGain();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(523.25, now + 0.26);
+            g2.gain.setValueAtTime(0.0001, now);
+            g2.gain.setValueAtTime(0.22, now + 0.26);
+            g2.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+            osc2.connect(g2); g2.connect(c.destination);
+            osc2.start(now + 0.26); osc2.stop(now + 0.8);
+          } catch (e) {}
         }
       };
     })();
@@ -588,12 +703,12 @@
       {
         id: 'switches',
         title: '開關元件',
-        items: ['sw1', 'sw3', 'sw4', 'pb']
+        items: ['sw1', 'sw3', 'sw4', 'pb', 'pb_off']
       },
       {
         id: 'loads',
         title: '負載與插座',
-        items: ['bulb', 'fluorescent', 'fan', 'tv', 'outlet']
+        items: ['bulb', 'fluorescent', 'fan', 'tv', 'outlet', 'bell']
       },
       {
         id: 'conduits',
@@ -601,6 +716,194 @@
         items: ['pipe_straight', 'pipe_tee', 'pipe_cross', 'pipe_elbow45', 'pipe_elbow90']
       }
     ];
+
+    // 任務闖關情境題庫（依難易程度分層，劃分於左側元件庫下方）
+    const SCENARIO_TIERS = [
+      {
+        id: 'tier_1',
+        title: '第一層：基礎照明控制',
+        badge: '入門 ★☆☆',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        defaultOpen: true,
+        quests: [
+          {
+            id: 's1_classroom_light',
+            code: '情境 1',
+            title: '教室燈光控制',
+            desc: '學校教室有一盞燈，希望利用單切開關控制燈泡開與關。',
+            goalLabel: '學習目標',
+            goals: [
+              '認識火線與中性線',
+              '單切開關接法',
+              '串聯控制概念'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '單切開關 ×1', types: ['sw1'], count: 1 },
+              { label: '燈泡 ×1', types: ['bulb'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 80, y: 96 },
+              { type: 'sw1', x: 272, y: 240 },
+              { type: 'bulb', x: 464, y: 96 }
+            ],
+            hint: '請依照安全配線觀念：<strong>火線 (L，紅線)</strong> 從 NFB 接到單切開關的 <code>0</code> 端，開關 <code>1</code> 端用控制線接到燈泡一端，最後從燈泡另一端以<strong>中性線 (N，白線)</strong> 接回 NFB 的 <code>N</code> 端！'
+          },
+          {
+            id: 's2_corridor_3way',
+            code: '情境 2',
+            title: '走廊雙向控制',
+            desc: '教學大樓走廊兩端皆需控制照明，進入與離開都能開關燈。',
+            goalLabel: '學習目標',
+            goals: [
+              '三路開關接法',
+              '兩處控制一個燈'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '三路開關 ×2', types: ['sw3'], count: 2 },
+              { label: '燈具 ×1', types: ['bulb', 'fluorescent'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 64, y: 96 },
+              { type: 'sw3', x: 240, y: 240 },
+              { type: 'sw3', x: 448, y: 240 },
+              { type: 'fluorescent', x: 384, y: 80 }
+            ],
+            hint: '將 NFB <strong>火線 (L)</strong> 接第一顆三路開關的共同端 <code>0</code>；兩顆三路開關的切換端 <code>1-1</code> 與 <code>3-3</code> 互相連接；第二顆的共同端 <code>0</code> 接往燈具，燈具另一端以<strong>中性線 (N)</strong> 接回 NFB！'
+          }
+        ]
+      },
+      {
+        id: 'tier_2',
+        title: '第二層：生活家電迴路',
+        badge: '進階 ★★☆',
+        badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+        defaultOpen: false,
+        quests: [
+          {
+            id: 's3_fan_control',
+            code: '情境 3',
+            title: '電風扇控制',
+            desc: '辦公室新增一台電風扇，希望利用開關控制電風扇運轉。',
+            goalLabel: '學習重點',
+            goals: [
+              '負載控制概念',
+              '電流流向'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '單切開關 ×1', types: ['sw1'], count: 1 },
+              { label: '電風扇 ×1', types: ['fan'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 80, y: 96 },
+              { type: 'sw1', x: 272, y: 240 },
+              { type: 'fan', x: 464, y: 96 }
+            ],
+            hint: '將單切開關與電風扇<strong>串聯</strong>在火線迴路上：NFB <code>L</code> → 單切開關 <code>0</code> → 開關 <code>1</code> → 電風扇一端 → 電風扇另一端接回 NFB <code>N</code>。'
+          },
+          {
+            id: 's4_desk_outlet',
+            code: '情境 4',
+            title: '書桌插座配置',
+            desc: '學生宿舍新增插座供筆電使用，請完成插座配線。',
+            goalLabel: '學習目標',
+            goals: [
+              '插座接線',
+              '火線與中性線辨識'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '110V 插座 ×1', types: ['outlet'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 112, y: 112 },
+              { type: 'outlet', x: 400, y: 128 }
+            ],
+            hint: '請特別注意台灣 110V 插座極性規範：<br>• <strong>火線 (L，紅線)</strong> 必須接至插座的<strong>右側短孔 (L)</strong><br>• <strong>中性線 (N，白線)</strong> 必須接至插座的<strong>左側長孔 (N)</strong>！'
+          }
+        ]
+      },
+      {
+        id: 'tier_3_residential',
+        title: '第三層：綜合住宅配線',
+        badge: '綜合 ★★★',
+        badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+        defaultOpen: true,
+        quests: [
+          {
+            id: 's5_bedroom_circuit',
+            code: '情境 5',
+            title: '臥室電路',
+            desc: '臥室有：日光燈 1 盞、電風扇 1 台、插座 1 個，請完成綜合並聯分支配線。',
+            specs: [
+              '燈具可獨立控制',
+              '電風扇可獨立控制',
+              '插座常時有電'
+            ],
+            goalLabel: '學習目標',
+            goals: [
+              '電路分支概念',
+              '並聯接法'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '單切開關 ×2', types: ['sw1'], count: 2 },
+              { label: '日光燈 ×1', types: ['fluorescent'], count: 1 },
+              { label: '電風扇 ×1', types: ['fan'], count: 1 },
+              { label: '110V 插座 ×1', types: ['outlet'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 64, y: 80 },
+              { type: 'sw1', x: 240, y: 272 },
+              { type: 'sw1', x: 432, y: 272 },
+              { type: 'fluorescent', x: 240, y: 64 },
+              { type: 'fan', x: 464, y: 64 },
+              { type: 'outlet', x: 624, y: 256 }
+            ],
+            hint: '請運用<strong>並聯分支接法</strong>：<br>1. <strong>火線 (L，紅線)</strong> 從 NFB 分支成三路：分別接到「單切開關 1」、「單切開關 2」以及「110V 插座的 L 端（常時有電）」。<br>2. 兩顆開關的出線端分別以控制線接到「日光燈」與「電風扇」。<br>3. <strong>中性線 (N，白線)</strong> 並聯接到日光燈、電風扇另一端，以及插座的 N 端！'
+          }
+        ]
+      },
+      {
+        id: 'tier_4',
+        title: '第四層：工業自動控制',
+        badge: '挑戰 ★★★',
+        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+        defaultOpen: false,
+        quests: [
+          {
+            id: 's6_mc_self_hold',
+            code: '情境 6',
+            title: '工場排風機自保控制',
+            desc: '工藝教室按下啟動按鈕 (PB) 後，電磁接觸器 (MC) 需持續吸合並讓排風扇保持運轉。',
+            goalLabel: '學習目標',
+            goals: [
+              '認識電磁接觸器線圈與輔助接點',
+              '自保電路並聯保持概念'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '按鈕開關 ×1', types: ['pb'], count: 1 },
+              { label: '電磁接觸器 ×1', types: ['mc'], count: 1 },
+              { label: '電風扇 ×1', types: ['fan'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 64, y: 80 },
+              { type: 'pb', x: 208, y: 240 },
+              { type: 'mc', x: 368, y: 144 },
+              { type: 'fan', x: 560, y: 144 }
+            ],
+            hint: '將 MC 的常開輔助接點 <code>3-4</code> 與按鈕開關 <code>1-2</code> <strong>並聯</strong>後串接至線圈 <code>A1</code>（<code>A2</code> 接中性線 N），主接點 <code>2-1</code> 則控制電風扇電源，放開按鈕後即可持續自保運轉！'
+          }
+        ]
+      }
+    ];
+
+    const ALL_SCENARIO_QUESTS = SCENARIO_TIERS.flatMap(tier =>
+      tier.quests.map(q => ({ ...q, tierId: tier.id, tierTitle: tier.title }))
+    );
 
     /**
      * 所有元件的幾何尺寸、端子座標 (本地座標系)、預設狀態與擬真 SVG 繪製函式
@@ -890,6 +1193,39 @@
         }
       },
 
+      /* ---------------- 7.5 按鈕OFF開關 (常閉 NC，按下斷路、放開導通) ---------------- */
+      pb_off: {
+        name: '按鈕OFF開關 (常閉 NC)',
+        shortName: '按鈕OFF開關',
+        category: 'switches',
+        width: 80,
+        height: 104,
+        pins: [
+          { id: '1', label: '1 常閉接點進線 (NC)', x: 40, y: 10 },
+          { id: '2', label: '2 常閉接點出線 (NC)', x: 40, y: 94 }
+        ],
+        defaultState: () => ({ pressed: false }),
+        renderSVG(state) {
+          const pressed = state.pressed;
+          return `
+            <svg viewBox="0 0 80 104" class="w-full h-full overflow-visible">
+              <!-- 工業控制盒底座 -->
+              <rect x="10" y="14" width="60" height="76" rx="8" fill="#E2E8F0" stroke="#64748B" stroke-width="1.8"/>
+              <rect x="16" y="20" width="48" height="64" rx="5" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+              <!-- 可按壓紅色停止/斷路按鈕（平常導通 NC，按下為斷路 OFF） -->
+              <g data-action="push-button" class="cursor-pointer">
+                <circle cx="40" cy="50" r="20" fill="#334155" stroke="#1E293B" stroke-width="1.5"/>
+                <circle cx="40" cy="50" r="${pressed ? 14 : 16}" fill="${pressed ? '#991B1B' : '#EF4444'}" stroke="#7F1D1D" stroke-width="1.5"/>
+                <text x="40" y="53" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">${pressed ? '斷路' : 'OFF'}</text>
+              </g>
+              <text x="40" y="79" text-anchor="middle" fill="${pressed ? '#DC2626' : '#15803D'}" font-size="6.8" font-weight="700">${pressed ? 'OPEN 斷開' : 'NC 導通'}</text>
+              <text x="54" y="14" fill="#475569" font-size="7.5" font-weight="700">1</text>
+              <text x="54" y="96" fill="#475569" font-size="7.5" font-weight="700">2</text>
+            </svg>
+          `;
+        }
+      },
+
       /* ---------------- 8. 燈泡 (110V Bulb) ---------------- */
       bulb: {
         name: '燈泡 (110V)',
@@ -1059,6 +1395,54 @@
               <text x="42" y="74" text-anchor="middle" fill="${on ? '#15803D' : '#64748B'}" font-size="7.5" font-weight="700">${on ? '110V 正常' : 'AC 110V'}</text>
               <text x="20" y="99" text-anchor="middle" fill="#475569" font-size="7.5" font-weight="700">N(長)</text>
               <text x="64" y="99" text-anchor="middle" fill="#DC2626" font-size="7.5" font-weight="700">L(短)</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 12.5 門鈴 (110V Electric Bell) ---------------- */
+      bell: {
+        name: '門鈴 (110V)',
+        shortName: '門鈴',
+        category: 'loads',
+        width: 96,
+        height: 112,
+        pins: [
+          { id: '1', label: '1 門鈴電源端 A', x: 30, y: 102 },
+          { id: '2', label: '2 門鈴電源端 B', x: 66, y: 102 }
+        ],
+        defaultState: () => ({ powered: false }),
+        renderSVG(state) {
+          const on = state.powered;
+          return `
+            <svg viewBox="0 0 96 112" class="w-full h-full overflow-visible ${on ? 'glow-warm' : ''}">
+              <defs>
+                <radialGradient id="bellGongGrad" cx="40%" cy="35%" r="65%">
+                  <stop offset="0%" stop-color="#FEF08A"/>
+                  <stop offset="55%" stop-color="#F59E0B"/>
+                  <stop offset="100%" stop-color="#B45309"/>
+                </radialGradient>
+              </defs>
+              <!-- 響鈴音波指示弧線 -->
+              ${on ? `
+                <path d="M 16 26 Q 9 39 16 52" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round"/>
+                <path d="M 11 21 Q 2 39 11 57" fill="none" stroke="#FBBF24" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+                <path d="M 80 26 Q 87 39 80 52" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round"/>
+                <path d="M 85 21 Q 94 39 85 57" fill="none" stroke="#FBBF24" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
+              ` : ''}
+              <!-- 門鈴底座盒 -->
+              <rect x="20" y="64" width="56" height="36" rx="5" fill="#334155" stroke="#1E293B" stroke-width="1.6"/>
+              <rect x="25" y="69" width="46" height="16" rx="2.5" fill="#0F172A"/>
+              <text x="48" y="80" text-anchor="middle" fill="${on ? '#FDE047' : '#94A3B8'}" font-size="7.2" font-weight="700">${on ? '叮咚響鈴中' : 'BELL 110V'}</text>
+              <!-- 金屬鈴蓋 (Gong) -->
+              <circle cx="48" cy="39" r="24" fill="url(#bellGongGrad)" stroke="#92400E" stroke-width="1.8"/>
+              <circle cx="48" cy="39" r="5" fill="#475569" stroke="#1E293B" stroke-width="1.2"/>
+              <!-- 敲擊鈴鎚 (通電時快速震動敲擊鈴蓋) -->
+              <g class="${on ? 'bell-ringing' : ''}">
+                <line x1="48" y1="70" x2="48" y2="57" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round"/>
+                <circle cx="48" cy="56" r="4.2" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.2"/>
+              </g>
+              <text x="48" y="11" text-anchor="middle" fill="${on ? '#D97706' : '#64748B'}" font-size="8" font-weight="700">${on ? '🔔 響鈴中' : '110V 門鈴'}</text>
             </svg>
           `;
         }
@@ -1282,8 +1666,19 @@
       neutralNodes: new Set(),
       zoom: 1,                 // 畫布縮放比例 (0.4 ~ 2.0)
       panX: 0,                 // 畫布水平平移量 (px)
-      panY: 0                  // 畫布垂直平移量 (px)
+      panY: 0,                 // 畫布垂直平移量 (px)
+      activeQuestId: null,     // 目前選中的任務闖關情境 ID
+      questHudMinimized: false,// 任務資訊面板是否收合
+      completedQuests: new Set() // 已通關的情境題目 ID 集合
     };
+
+    // 嘗試從本機儲存讀取學生已通關紀錄
+    try {
+      const savedDone = JSON.parse(localStorage.getItem('iw_completed_quests') || '[]');
+      if (Array.isArray(savedDone)) {
+        savedDone.forEach(id => AppState.completedQuests.add(id));
+      }
+    } catch (e) {}
 
     const ZOOM_MIN = 0.4;
     const ZOOM_MAX = 2.0;
@@ -1291,6 +1686,19 @@
 
     const els = {
       library: document.getElementById('component-library'),
+      questList: document.getElementById('scenario-quest-list'),
+      questProgressBadge: document.getElementById('quest-progress-badge'),
+      questHud: document.getElementById('quest-hud'),
+      questHudTier: document.getElementById('quest-hud-tier'),
+      questHudTitle: document.getElementById('quest-hud-title'),
+      questHudStatus: document.getElementById('quest-hud-status'),
+      questHudBody: document.getElementById('quest-hud-body'),
+      questHudToggleIcon: document.getElementById('quest-hud-toggle-icon'),
+      questHudDesc: document.getElementById('quest-hud-desc'),
+      questHudSpecs: document.getElementById('quest-hud-specs'),
+      questHudReqs: document.getElementById('quest-hud-reqs'),
+      questHudGoalLabel: document.getElementById('quest-hud-goal-label'),
+      questHudGoals: document.getElementById('quest-hud-goals'),
       viewport: document.getElementById('canvas-viewport'),
       world: document.getElementById('canvas-world'),
       sceneImageLayer: document.getElementById('scene-image-layer'),
@@ -2454,6 +2862,8 @@
             }
           } else if (c.type === 'pb' && c.state.pressed) {
             addEdge(`${cid}:1`, `${cid}:2`);
+          } else if (c.type === 'pb_off' && !c.state.pressed) {
+            addEdge(`${cid}:1`, `${cid}:2`);
           } else if (c.type === 'mc' && c.state.energized) {
             addEdge(`${cid}:1`, `${cid}:2`);
             addEdge(`${cid}:3`, `${cid}:4`);
@@ -2535,8 +2945,12 @@
         let coilStateChanged = false;
         for (const c of AppState.components) {
           const cid = c.id;
-          if (c.type === 'bulb' || c.type === 'fluorescent' || c.type === 'fan' || c.type === 'tv') {
+          if (c.type === 'bulb' || c.type === 'fluorescent' || c.type === 'fan' || c.type === 'tv' || c.type === 'bell') {
+            const wasPowered = Boolean(c.state.powered);
             c.state.powered = isEnergizedPair(`${cid}:1`, `${cid}:2`);
+            if (c.type === 'bell' && !wasPowered && c.state.powered) {
+              SoundFX.doorbell();
+            }
           } else if (c.type === 'outlet') {
             c.state.powered = isEnergizedPair(`${cid}:L`, `${cid}:N`);
           } else if (c.type === 'mc') {
@@ -2685,529 +3099,818 @@
 
     /**
      * =========================================================================
-     * 8.2 情境 PNG 底圖匯入、渲染、拖曳縮放與側邊欄管理
-     *     所有情境圖片皆嚴格位於 #scene-image-layer (z-index: 1)，
-     *     與配電管 (z-index: 5)、導線 (z-index: 10)、元件 (z-index: 20) 完全獨立
+     * 8.1 任務闖關情境題目系統：側邊欄分層題庫、任務面板、一鍵擺放與真值表自動批改
      * =========================================================================
      */
-    const IMG_SCALE_MIN = 0.2;
-    const IMG_SCALE_MAX = 3.0;
-
-    function handleImportSceneImage(file) {
-      if (!file) return;
-      const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
-      if (!isPng) {
-        showModal({
-          title: '圖片格式不支援',
-          subtitle: '請選擇 PNG 檔案',
-          type: 'danger',
-          showCancel: false,
-          confirmText: '我知道了',
-          message: `「<strong>${file.name}</strong>」不是 PNG 格式。情境圖片匯入功能僅支援 <code>.png</code> 圖片檔案。`
-        });
-        return;
-      }
-
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const dataUrl = ev.target.result;
-        const imgObj = new Image();
-        imgObj.onload = () => {
-          // 依比例計算適合畫布顯示的初始基準尺寸（過大時等比縮小至最長邊 680px）
-          const maxInitSize = 680;
-          let baseW = imgObj.naturalWidth || 400;
-          let baseH = imgObj.naturalHeight || 300;
-          if (baseW > maxInitSize || baseH > maxInitSize) {
-            const ratio = Math.min(maxInitSize / baseW, maxInitSize / baseH);
-            baseW = Math.round(baseW * ratio);
-            baseH = Math.round(baseH * ratio);
-          }
-
-          // 自動置中張貼於目前畫布視窗中心點
-          const rect = els.viewport.getBoundingClientRect();
-          const centerWorld = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
-          const x = Math.max(16, Math.round(centerWorld.x - baseW / 2));
-          const y = Math.max(16, Math.round(centerWorld.y - baseH / 2));
-
-          const sceneImg = {
-            id: `img_${AppState.nextId++}`,
-            name: file.name,
-            dataUrl,
-            x,
-            y,
-            width: baseW,
-            height: baseH,
-            scale: 1,
-            opacity: 1,
-            locked: false
-          };
-
-          AppState.sceneImages.push(sceneImg);
-          selectSceneImage(sceneImg.id);
-          SoundFX.click();
-          setStatus(`🖼️ 已匯入情境圖片「${file.name}」，可拖曳角落藍點縮放或移動，元件與電管皆會疊加於上方`);
-        };
-        imgObj.onerror = () => {
-          showModal({
-            title: '圖片讀取失敗',
-            subtitle: '檔案可能已損毀',
-            type: 'danger',
-            showCancel: false,
-            confirmText: '確定',
-            message: `無法解析 PNG 圖片「<strong>${file.name}</strong>」，請確認檔案是否完整。`
-          });
-        };
-        imgObj.src = dataUrl;
-      };
-      reader.readAsDataURL(file);
+    function saveCompletedQuests() {
+      try {
+        localStorage.setItem('iw_completed_quests', JSON.stringify(Array.from(AppState.completedQuests)));
+      } catch (e) {}
     }
 
-    function selectSceneImage(imgId) {
-      AppState.selectedImageId = imgId;
-      if (imgId) {
-        AppState.selectedCompId = null;
-        AppState.selectedWireId = null;
-        renderAllComponents();
-        renderWires();
-      }
-      renderSceneImages();
-    }
+    // 渲染左側欄位「任務闖關情境題目」（劃分於元件庫下方，依難易層次分類）
+    function initScenarioQuests() {
+      if (!els.questList) return;
+      els.questList.innerHTML = '';
 
-    function updateSceneImageScale(imgId, newScale) {
-      const img = AppState.sceneImages.find(i => i.id === imgId);
-      if (!img) return;
-      const clamped = Math.max(IMG_SCALE_MIN, Math.min(IMG_SCALE_MAX, +newScale.toFixed(2)));
-      // 以圖片中心點為基準縮放，避免縮放時位置偏移
-      const oldW = img.width * img.scale;
-      const oldH = img.height * img.scale;
-      const newW = img.width * clamped;
-      const newH = img.height * clamped;
-      img.x = Math.max(0, img.x + (oldW - newW) / 2);
-      img.y = Math.max(0, img.y + (oldH - newH) / 2);
-      img.scale = clamped;
-      renderSceneImages();
-    }
-
-    function deleteSceneImage(imgId) {
-      const target = AppState.sceneImages.find(i => i.id === imgId);
-      AppState.sceneImages = AppState.sceneImages.filter(i => i.id !== imgId);
-      if (AppState.selectedImageId === imgId) {
-        AppState.selectedImageId = null;
-      }
-      SoundFX.click();
-      renderSceneImages();
-      if (target) setStatus(`已移除情境圖片「${target.name}」`);
-    }
-
-    // 渲染左側元件庫內的已匯入情境圖片管理清單
-    function renderSceneImageSidebarList() {
-      const listEl = document.getElementById('scene-image-list');
-      if (!listEl) return;
-
-      if (AppState.sceneImages.length === 0) {
-        listEl.innerHTML = `<div class="text-[11px] text-slate-400 text-center py-1">尚未匯入情境圖片</div>`;
-        return;
+      if (els.questProgressBadge) {
+        els.questProgressBadge.textContent = `${AppState.completedQuests.size} / ${ALL_SCENARIO_QUESTS.length} 通關`;
       }
 
-      listEl.innerHTML = '';
-      for (const img of AppState.sceneImages) {
-        const isSel = AppState.selectedImageId === img.id;
-        const card = document.createElement('div');
-        card.className = `p-2 rounded-lg border transition-all space-y-1.5 ${isSel ? 'border-sky-400 bg-sky-50/50' : 'border-slate-200 bg-slate-50/50'}`;
+      for (const tier of SCENARIO_TIERS) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'border border-slate-200 rounded-xl bg-white overflow-hidden shadow-xs';
 
-        card.innerHTML = `
-          <div class="flex items-center gap-2">
-            <img src="${img.dataUrl}" alt="${img.name}" class="w-9 h-9 object-contain rounded border border-slate-200 bg-white shrink-0 cursor-pointer" data-act="select" title="點擊選取此圖片" />
+        const header = document.createElement('button');
+        header.className = 'w-full px-3 py-2 flex items-center justify-between text-left bg-slate-50 hover:bg-slate-100 transition-colors gap-1.5';
+        header.innerHTML = `
+          <div class="min-w-0 flex items-center gap-1.5">
+            <span class="text-xs font-bold text-slate-700 truncate">${tier.title}</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${tier.badgeClass}">${tier.badge}</span>
+            <span class="tier-toggle-icon font-mono text-xs font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">${tier.defaultOpen ? '[-]' : '[+]'}</span>
+          </div>
+        `;
+
+        const list = document.createElement('div');
+        list.className = `${tier.defaultOpen ? '' : 'hidden '}p-2 space-y-1.5 bg-white border-t border-slate-100`;
+
+        for (const q of tier.quests) {
+          const isActive = AppState.activeQuestId === q.id;
+          const isDone = AppState.completedQuests.has(q.id);
+
+          const btn = document.createElement('button');
+          btn.className = `w-full text-left p-2 rounded-lg border transition-all flex items-start justify-between gap-2 ${
+            isActive
+              ? 'border-indigo-500 bg-indigo-50/70 shadow-2xs'
+              : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
+          }`;
+
+          btn.innerHTML = `
             <div class="min-w-0 flex-1">
-              <div class="text-[11px] font-semibold text-slate-700 truncate cursor-pointer" data-act="select" title="${img.name}">${img.name}</div>
-              <div class="text-[10px] text-slate-500">${Math.round(img.width * img.scale)} × ${Math.round(img.height * img.scale)} px</div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-bold px-1.5 py-0.2 rounded ${isActive ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'}">${q.code}</span>
+                <span class="text-xs font-bold text-slate-800 truncate">${q.title}</span>
+              </div>
+              <p class="text-[10px] text-slate-500 line-clamp-1 mt-1">${q.desc}</p>
             </div>
-            <button data-act="lock" title="${img.locked ? '點此解鎖以移動或縮放' : '點此鎖定底圖位置'}" class="p-1 rounded hover:bg-white border border-transparent hover:border-slate-200 ${img.locked ? 'text-amber-600' : 'text-slate-500'}">
-              ${img.locked
-                ? `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>`
-                : `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>`
-              }
-            </button>
-            <button data-act="delete" title="移除此圖片" class="p-1 rounded hover:bg-rose-100 text-rose-500">
-              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-            </button>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <span class="text-[10px] text-slate-500 shrink-0">縮放</span>
-            <input data-act="scale-slider" type="range" min="${Math.round(IMG_SCALE_MIN * 100)}" max="${Math.round(IMG_SCALE_MAX * 100)}" value="${Math.round(img.scale * 100)}" class="flex-1 h-1.5 accent-sky-600 cursor-pointer" />
-            <span class="text-[10px] font-mono text-slate-600 w-9 text-right">${Math.round(img.scale * 100)}%</span>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <span class="text-[10px] text-slate-500 shrink-0">透明</span>
-            <input data-act="opacity-slider" type="range" min="15" max="100" value="${Math.round(img.opacity * 100)}" class="flex-1 h-1.5 accent-slate-500 cursor-pointer" />
-            <span class="text-[10px] font-mono text-slate-600 w-9 text-right">${Math.round(img.opacity * 100)}%</span>
-          </div>
-        `;
+            <span class="shrink-0 mt-0.5 text-xs" title="${isDone ? '已通關' : '尚未通關'}">
+              ${isDone ? '✅' : '<span class="inline-block w-3.5 h-3.5 rounded-full border border-slate-300 bg-white"></span>'}
+            </span>
+          `;
 
-        card.querySelectorAll('[data-act="select"]').forEach(el => {
-          el.addEventListener('click', () => {
-            if (img.locked) img.locked = false;
-            selectSceneImage(img.id);
-          });
-        });
-
-        card.querySelector('[data-act="lock"]').addEventListener('click', () => {
-          img.locked = !img.locked;
-          if (img.locked && AppState.selectedImageId === img.id) {
-            AppState.selectedImageId = null;
-          }
-          SoundFX.click();
-          renderSceneImages();
-          setStatus(img.locked ? `🔒 已鎖定情境圖片「${img.name}」（不干擾畫布平移與接線）` : `🔓 已解鎖情境圖片「${img.name}」，可拖曳移動或縮放`);
-        });
-
-        card.querySelector('[data-act="delete"]').addEventListener('click', () => {
-          deleteSceneImage(img.id);
-        });
-
-        card.querySelector('[data-act="scale-slider"]').addEventListener('input', e => {
-          updateSceneImageScale(img.id, parseInt(e.target.value, 10) / 100);
-        });
-
-        card.querySelector('[data-act="opacity-slider"]').addEventListener('input', e => {
-          img.opacity = Math.max(0.15, Math.min(1, parseInt(e.target.value, 10) / 100));
-          renderSceneImages();
-        });
-
-        listEl.appendChild(card);
-      }
-    }
-
-    // 渲染所有情境圖片至最底層 #scene-image-layer
-    function renderSceneImages() {
-      els.emptyHint.style.display = (AppState.components.length === 0 && AppState.sceneImages.length === 0) ? 'flex' : 'none';
-      els.sceneImageLayer.innerHTML = '';
-      els.sceneImageLayer.classList.toggle('wiring-mode-passthrough', Boolean(AppState.wiringStart));
-
-      for (const img of AppState.sceneImages) {
-        const isSelected = AppState.selectedImageId === img.id && !img.locked;
-        const dispW = img.width * img.scale;
-        const dispH = img.height * img.scale;
-
-        const node = document.createElement('div');
-        node.className = `scene-img-node ${img.locked ? 'pointer-events-none' : 'pointer-events-auto'} ${isSelected ? 'scene-img-selected' : ''}`;
-        node.dataset.imgId = img.id;
-        node.style.left = `${img.x}px`;
-        node.style.top = `${img.y}px`;
-        node.style.width = `${dispW}px`;
-        node.style.height = `${dispH}px`;
-
-        node.innerHTML = `
-          <img src="${img.dataUrl}" alt="${img.name}" draggable="false"
-            class="w-full h-full object-fill select-none pointer-events-none block"
-            style="opacity: ${img.opacity};" />
-          ${isSelected ? `
-            <div class="scene-resize-handle cursor-nwse-resize" data-handle="nw" style="left:-7px; top:-7px;" title="拖曳縮放圖片"></div>
-            <div class="scene-resize-handle cursor-nesw-resize" data-handle="ne" style="right:-7px; top:-7px;" title="拖曳縮放圖片"></div>
-            <div class="scene-resize-handle cursor-nesw-resize" data-handle="sw" style="left:-7px; bottom:-7px;" title="拖曳縮放圖片"></div>
-            <div class="scene-resize-handle cursor-nwse-resize" data-handle="se" style="right:-7px; bottom:-7px;" title="拖曳縮放圖片"></div>
-          ` : ''}
-        `;
-
-        if (!img.locked) {
-          // 拖曳移動圖片位置
-          node.addEventListener('pointerdown', e => {
-            if (e.button !== 0 || AppState.wiringStart) return;
-            if (e.target.classList.contains('scene-resize-handle')) return;
-            e.stopPropagation();
-
-            const wasSelected = AppState.selectedImageId === img.id;
-            if (!wasSelected) {
-              selectSceneImage(img.id);
-            }
-
-            const startX = e.clientX;
-            const startY = e.clientY;
-            const origX = img.x;
-            const origY = img.y;
-
-            const onMove = ev => {
-              const dx = (ev.clientX - startX) / AppState.zoom;
-              const dy = (ev.clientY - startY) / AppState.zoom;
-              img.x = Math.max(0, origX + dx);
-              img.y = Math.max(0, origY + dy);
-              const curEl = els.sceneImageLayer.querySelector(`[data-img-id="${img.id}"]`);
-              if (curEl) {
-                curEl.style.left = `${img.x}px`;
-                curEl.style.top = `${img.y}px`;
-              }
-              updateImageToolbar();
-            };
-
-            const onUp = () => {
-              window.removeEventListener('pointermove', onMove);
-              window.removeEventListener('pointerup', onUp);
-            };
-
-            window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onUp);
+          btn.addEventListener('click', () => {
+            selectScenarioQuest(q.id);
           });
 
-          // 四個角落等比例拖曳縮放控制點
-          node.querySelectorAll('.scene-resize-handle').forEach(handle => {
-            handle.addEventListener('pointerdown', e => {
-              if (e.button !== 0) return;
-              e.stopPropagation();
-
-              const dir = handle.dataset.handle;
-              const origX = img.x;
-              const origY = img.y;
-              const origW = img.width * img.scale;
-              const origH = img.height * img.scale;
-              // 固定對角線另一端的錨點座標，確保拖曳縮放手感直覺
-              const anchorX = (dir === 'nw' || dir === 'sw') ? (origX + origW) : origX;
-              const anchorY = (dir === 'nw' || dir === 'ne') ? (origY + origH) : origY;
-              const startWorld = screenToWorld(e.clientX, e.clientY);
-              const startDist = Math.max(10, Math.hypot(startWorld.x - anchorX, startWorld.y - anchorY));
-              const origScale = img.scale;
-
-              const onMove = ev => {
-                const curWorld = screenToWorld(ev.clientX, ev.clientY);
-                const curDist = Math.max(10, Math.hypot(curWorld.x - anchorX, curWorld.y - anchorY));
-                const nextScale = Math.max(IMG_SCALE_MIN, Math.min(IMG_SCALE_MAX, +(origScale * (curDist / startDist)).toFixed(2)));
-                const nextW = img.width * nextScale;
-                const nextH = img.height * nextScale;
-
-                img.scale = nextScale;
-                img.x = (dir === 'nw' || dir === 'sw') ? Math.max(0, anchorX - nextW) : anchorX;
-                img.y = (dir === 'nw' || dir === 'ne') ? Math.max(0, anchorY - nextH) : anchorY;
-
-                const curEl = els.sceneImageLayer.querySelector(`[data-img-id="${img.id}"]`);
-                if (curEl) {
-                  curEl.style.left = `${img.x}px`;
-                  curEl.style.top = `${img.y}px`;
-                  curEl.style.width = `${nextW}px`;
-                  curEl.style.height = `${nextH}px`;
-                }
-                updateImageToolbar();
-              };
-
-              const onUp = () => {
-                window.removeEventListener('pointermove', onMove);
-                window.removeEventListener('pointerup', onUp);
-                renderSceneImageSidebarList();
-              };
-
-              window.addEventListener('pointermove', onMove);
-              window.addEventListener('pointerup', onUp);
-            });
-          });
+          list.appendChild(btn);
         }
 
-        els.sceneImageLayer.appendChild(node);
-      }
+        header.addEventListener('click', () => {
+          const isHidden = list.classList.toggle('hidden');
+          header.querySelector('.tier-toggle-icon').textContent = isHidden ? '[+]' : '[-]';
+        });
 
-      updateImageToolbar();
-      renderSceneImageSidebarList();
+        wrapper.appendChild(header);
+        wrapper.appendChild(list);
+        els.questList.appendChild(wrapper);
+      }
     }
 
-    // 更新浮動情境圖片工具列位置與數值
-    function updateImageToolbar() {
-      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId && !i.locked);
-      if (!img) {
-        els.imgToolbar.classList.add('hidden');
+    // 選擇指定情境題目並開啟左下角任務挑戰面板
+    function selectScenarioQuest(questId) {
+      const quest = ALL_SCENARIO_QUESTS.find(q => q.id === questId);
+      if (!quest) return;
+      AppState.activeQuestId = questId;
+      AppState.questHudMinimized = false;
+      SoundFX.click();
+      initScenarioQuests();
+      updateQuestHUD();
+      setStatus(`🎯 已開啟挑戰「${quest.code}：${quest.title}」，請依任務說明完成接線後按「送出檢測」`);
+    }
+
+    // 更新左下角任務資訊面板與所需元件即時檢核
+    function updateQuestHUD() {
+      if (!els.questHud) return;
+      const quest = ALL_SCENARIO_QUESTS.find(q => q.id === AppState.activeQuestId);
+      if (!quest) {
+        els.questHud.classList.add('hidden');
         return;
       }
 
-      els.imgTbName.textContent = img.name;
-      els.imgTbScaleVal.textContent = `${Math.round(img.scale * 100)}%`;
-      els.imgTbOpacity.value = Math.round(img.opacity * 100);
-      els.imgToolbar.classList.remove('hidden');
+      els.questHud.classList.remove('hidden');
+      els.questHudTier.textContent = quest.tierTitle;
+      els.questHudTitle.textContent = `${quest.code}：${quest.title}`;
 
-      const tbRect = els.imgToolbar.getBoundingClientRect();
-      const vpRect = els.viewport.getBoundingClientRect();
-      const leftV = img.x * AppState.zoom + AppState.panX;
-      const rightV = (img.x + img.width * img.scale) * AppState.zoom + AppState.panX;
-      const topV = img.y * AppState.zoom + AppState.panY;
-      const bottomV = (img.y + img.height * img.scale) * AppState.zoom + AppState.panY;
+      const isDone = AppState.completedQuests.has(quest.id);
+      if (isDone) {
+        els.questHudStatus.textContent = '✅ 已通關';
+        els.questHudStatus.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-400 text-slate-900';
+      } else {
+        els.questHudStatus.textContent = '挑戰中';
+        els.questHudStatus.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white';
+      }
 
-      let left = (leftV + rightV) / 2 - tbRect.width / 2;
-      let top = topV - tbRect.height - 12;
-      if (top < 8) top = Math.min(bottomV + 12, vpRect.height - tbRect.height - 12);
-      left = Math.max(8, Math.min(vpRect.width - tbRect.width - 8, left));
-      top = Math.max(8, Math.min(vpRect.height - tbRect.height - 8, top));
+      els.questHudBody.classList.toggle('hidden', AppState.questHudMinimized);
+      els.questHudToggleIcon.style.transform = AppState.questHudMinimized ? 'rotate(180deg)' : 'rotate(0deg)';
 
-      els.imgToolbar.style.left = `${left}px`;
-      els.imgToolbar.style.top = `${top}px`;
+      els.questHudDesc.textContent = quest.desc;
+      if (els.questHudSpecs) {
+        if (Array.isArray(quest.specs) && quest.specs.length > 0) {
+          els.questHudSpecs.classList.remove('hidden');
+          els.questHudSpecs.innerHTML =
+            `<li class="text-[10px] font-bold text-indigo-700 mb-0.5">✅ 配線要求：</li>` +
+            quest.specs
+              .map(sp => `<li class="flex items-center gap-1.5"><span class="text-emerald-600 font-bold">•</span><span>${sp}</span></li>`)
+              .join('');
+        } else {
+          els.questHudSpecs.classList.add('hidden');
+          els.questHudSpecs.innerHTML = '';
+        }
+      }
+      els.questHudGoalLabel.textContent = `🎯 ${quest.goalLabel || '學習目標'}`;
+      els.questHudGoals.innerHTML = quest.goals
+        .map(g => `<li class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span><span>${g}</span></li>`)
+        .join('');
+
+      // 即時檢查畫布上是否已放置所需元件
+      els.questHudReqs.innerHTML = quest.requirements
+        .map(req => {
+          const currentCount = AppState.components.filter(c => req.types.includes(c.type)).length;
+          const satisfied = currentCount >= req.count;
+          return `
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+              satisfied
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }">
+              <span>${satisfied ? '✓' : '○'}</span>
+              <span>${req.label}</span>
+            </span>
+          `;
+        })
+        .join('');
     }
 
-    // 綁定情境圖片隱藏選擇器與浮動工具列事件
-    els.sceneImgInput.addEventListener('change', e => {
-      const file = e.target.files && e.target.files[0];
-      if (file) handleImportSceneImage(file);
-    });
+    // 一鍵在畫布上擺放目前任務所需的未接線元件
+    function placeQuestComponents(questId) {
+      const quest = ALL_SCENARIO_QUESTS.find(q => q.id === questId);
+      if (!quest || !quest.presetParts) return;
 
-    els.imgTbScaleDown.addEventListener('click', () => {
-      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
-      if (!img) return;
-      SoundFX.click();
-      updateSceneImageScale(img.id, img.scale - 0.1);
-    });
+      const doPlace = () => {
+        AppState.components = [];
+        AppState.wires = [];
+        AppState.selectedCompId = null;
+        AppState.selectedWireId = null;
+        AppState.wiringStart = null;
+        AppState.wiringViaPipes = [];
+        AppState.powerOn = false;
+        updatePowerUI();
 
-    els.imgTbScaleUp.addEventListener('click', () => {
-      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
-      if (!img) return;
-      SoundFX.click();
-      updateSceneImageScale(img.id, img.scale + 0.1);
-    });
+        quest.presetParts.forEach((part, idx) => {
+          addComponent(part.type, part.x, part.y, { id: `q_${quest.id}_${idx}` });
+        });
+        AppState.selectedCompId = null;
+        resetCanvasView();
+        renderAllComponents();
+        renderWires();
+        SoundFX.click();
+        setStatus(`已擺放「${quest.code}：${quest.title}」所需元件，請選擇導線顏色開始接線！`);
+      };
 
-    els.imgTbOpacity.addEventListener('input', e => {
-      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
-      if (!img) return;
-      img.opacity = Math.max(0.15, Math.min(1, parseInt(e.target.value, 10) / 100));
-      renderSceneImages();
-    });
-
-    els.imgTbLock.addEventListener('click', () => {
-      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
-      if (!img) return;
-      img.locked = true;
-      AppState.selectedImageId = null;
-      SoundFX.click();
-      renderSceneImages();
-      setStatus(`🔒 已鎖定情境圖片「${img.name}」，可於左側「情境圖片匯入」隨時解鎖或調整縮放`);
-    });
-
-    els.imgTbDelete.addEventListener('click', () => {
-      if (AppState.selectedImageId) {
-        deleteSceneImage(AppState.selectedImageId);
+      if (AppState.components.length > 0 || AppState.wires.length > 0) {
+        showModal({
+          title: '擺放題目元件並重置畫布？',
+          subtitle: `${quest.code}：${quest.title}`,
+          type: 'info',
+          confirmText: '確定擺放',
+          cancelText: '取消',
+          message: '系統將清空目前畫布上的元件與導線，並自動為您整齊擺放本關卡所需的未接線元件。確定要執行嗎？',
+          onConfirm: doPlace
+        });
+      } else {
+        doPlace();
       }
-    });
+    }
 
-    // 新增元件至畫布
+    /**
+     * 純函數式電路真值表快照求解器（不更動畫布狀態，供闖關自動批改引擎驗證各種開關組合）
+     */
+    function evaluateCircuitSnapshot(overrideStates = {}) {
+      const nfbList = AppState.components.filter(c => c.type === 'nfb');
+      if (nfbList.length === 0) {
+        return { noNFB: true, shortCircuit: false, liveSet: new Set(), neutralSet: new Set(), poweredIds: new Set(), energizedIds: new Set() };
+      }
+
+      const energizedMap = new Map();
+      AppState.components.forEach(c => {
+        if (c.type === 'mc' || c.type === 'relay') {
+          const ov = overrideStates[c.id];
+          energizedMap.set(c.id, ov && ov.energized !== undefined ? ov.energized : false);
+        }
+      });
+
+      let liveSet = new Set();
+      let neutralSet = new Set();
+      let poweredIds = new Set();
+
+      for (let iter = 0; iter < 8; iter++) {
+        const adj = new Map();
+        const addEdge = (u, v) => {
+          if (!adj.has(u)) adj.set(u, []);
+          if (!adj.has(v)) adj.set(v, []);
+          adj.get(u).push(v);
+          adj.get(v).push(u);
+        };
+
+        for (const w of AppState.wires) {
+          addEdge(`${w.from.compId}:${w.from.pinId}`, `${w.to.compId}:${w.to.pinId}`);
+        }
+
+        for (const c of AppState.components) {
+          const cid = c.id;
+          const ov = overrideStates[cid] || {};
+          if (c.type === 'sw1') {
+            const isOn = ov.isOn !== undefined ? ov.isOn : c.state.isOn;
+            if (isOn) addEdge(`${cid}:0`, `${cid}:1`);
+          } else if (c.type === 'sw3') {
+            const pos = ov.pos !== undefined ? ov.pos : c.state.pos;
+            if (pos === 0) addEdge(`${cid}:0`, `${cid}:1`);
+            else addEdge(`${cid}:0`, `${cid}:3`);
+          } else if (c.type === 'sw4') {
+            const crossed = ov.crossed !== undefined ? ov.crossed : c.state.crossed;
+            if (!crossed) {
+              addEdge(`${cid}:1`, `${cid}:2`);
+              addEdge(`${cid}:3`, `${cid}:4`);
+            } else {
+              addEdge(`${cid}:1`, `${cid}:4`);
+              addEdge(`${cid}:3`, `${cid}:2`);
+            }
+          } else if (c.type === 'pb') {
+            const pressed = ov.pressed !== undefined ? ov.pressed : c.state.pressed;
+            if (pressed) addEdge(`${cid}:1`, `${cid}:2`);
+          } else if (c.type === 'pb_off') {
+            const pressed = ov.pressed !== undefined ? ov.pressed : c.state.pressed;
+            if (!pressed) addEdge(`${cid}:1`, `${cid}:2`);
+          } else if (c.type === 'mc') {
+            if (energizedMap.get(cid)) {
+              addEdge(`${cid}:1`, `${cid}:2`);
+              addEdge(`${cid}:3`, `${cid}:4`);
+            }
+          } else if (c.type === 'relay') {
+            if (energizedMap.get(cid)) addEdge(`${cid}:COM`, `${cid}:NO`);
+            else addEdge(`${cid}:COM`, `${cid}:NC`);
+          }
+        }
+
+        const curLive = new Set();
+        const curNeutral = new Set();
+        const runBFS = (starts, target) => {
+          const queue = [...starts];
+          starts.forEach(s => target.add(s));
+          while (queue.length > 0) {
+            const u = queue.shift();
+            for (const v of (adj.get(u) || [])) {
+              if (!target.has(v)) {
+                target.add(v);
+                queue.push(v);
+              }
+            }
+          }
+        };
+
+        runBFS(nfbList.map(n => `${n.id}:L`), curLive);
+        runBFS(nfbList.map(n => `${n.id}:N`), curNeutral);
+
+        for (const node of curLive) {
+          if (curNeutral.has(node)) {
+            return { shortCircuit: true, liveSet: curLive, neutralSet: curNeutral, poweredIds: new Set(), energizedIds: new Set() };
+          }
+        }
+
+        liveSet = curLive;
+        neutralSet = curNeutral;
+
+        const isPair = (p1, p2) =>
+          (liveSet.has(p1) && neutralSet.has(p2)) || (liveSet.has(p2) && neutralSet.has(p1));
+
+        let changed = false;
+        const nextPowered = new Set();
+        for (const c of AppState.components) {
+          const cid = c.id;
+          if (c.type === 'bulb' || c.type === 'fluorescent' || c.type === 'fan' || c.type === 'tv' || c.type === 'bell') {
+            if (isPair(`${cid}:1`, `${cid}:2`)) nextPowered.add(cid);
+          } else if (c.type === 'outlet') {
+            if (isPair(`${cid}:L`, `${cid}:N`)) nextPowered.add(cid);
+          } else if (c.type === 'mc') {
+            const nextEn = isPair(`${cid}:A1`, `${cid}:A2`);
+            if (nextEn !== energizedMap.get(cid)) {
+              energizedMap.set(cid, nextEn);
+              changed = true;
+            }
+          } else if (c.type === 'relay') {
+            const nextEn = isPair(`${cid}:C1`, `${cid}:C2`);
+            if (nextEn !== energizedMap.get(cid)) {
+              energizedMap.set(cid, nextEn);
+              changed = true;
+            }
+          }
+        }
+        poweredIds = nextPowered;
+        if (!changed) break;
+      }
+
+      const energizedIds = new Set();
+      energizedMap.forEach((v, k) => { if (v) energizedIds.add(k); });
+      return { shortCircuit: false, liveSet, neutralSet, poweredIds, energizedIds };
+    }
+
+    // 自動檢測目前任務闖關配線是否正確過關
+    function verifyCurrentQuest() {
+      const quest = ALL_SCENARIO_QUESTS.find(q => q.id === AppState.activeQuestId);
+      if (!quest) return;
+
+      // 1. 檢查所需元件是否齊全
+      const missing = [];
+      for (const req of quest.requirements) {
+        const cnt = AppState.components.filter(c => req.types.includes(c.type)).length;
+        if (cnt < req.count) {
+          missing.push(`${req.label}（目前 ${cnt}/${req.count}）`);
+        }
+      }
+      if (missing.length > 0) {
+        showModal({
+          title: '尚未放齊任務所需元件',
+          subtitle: `${quest.code}：${quest.title}`,
+          type: 'danger',
+          showCancel: false,
+          confirmText: '去補齊元件',
+          message: `畫布上還缺少以下元件：<br><strong class="text-rose-600">${missing.join('、')}</strong><br><br>您可以從左側元件庫拖曳加入，或直接點擊任務面板上的「<strong>放置題目元件</strong>」。`
+        });
+        return;
+      }
+
+      let passed = false;
+      let feedbackTitle = '';
+      let feedbackMsg = '';
+
+      // 2. 依不同情境執行真值表邏輯與極性安全驗證
+      if (quest.id === 's1_classroom_light' || quest.id === 's3_fan_control') {
+        const isFan = quest.id === 's3_fan_control';
+        const loadName = isFan ? '電風扇' : '燈泡';
+        const sw = AppState.components.find(c => c.type === 'sw1');
+        const load = AppState.components.find(c => c.type === (isFan ? 'fan' : 'bulb'));
+
+        const resOff = evaluateCircuitSnapshot({ [sw.id]: { isOn: false } });
+        const resOn = evaluateCircuitSnapshot({ [sw.id]: { isOn: true } });
+
+        if (resOff.shortCircuit || resOn.shortCircuit) {
+          feedbackTitle = '⚠️ 迴路發生短路！';
+          feedbackMsg = '切換開關時偵測到火線 (L) 與中性線 (N) 直接相通短路！請檢查開關是否誤跨接在火線與中性線之間。';
+        } else if (resOff.poweredIds.has(load.id)) {
+          feedbackTitle = `開關切斷時${loadName}仍然通電`;
+          feedbackMsg = `當單切開關處於 <strong>OFF</strong> 狀態時，${loadName}應該要斷電停止；目前${loadName}直接接通電源而未受開關控制。`;
+        } else if (!resOn.poweredIds.has(load.id)) {
+          feedbackTitle = `開關開啟時${loadName}沒有動作`;
+          feedbackMsg = `當單切開關切至 <strong>ON</strong> 時，${loadName}兩端尚未形成完整迴路（一端接火線 L、另一端接中性線 N），請檢查導線是否都有接穩螺絲端子。`;
+        } else {
+          // 檢查開關是否控制火線（安全規範提示）
+          const switchesLive = !resOff.liveSet.has(`${load.id}:1`) && !resOff.liveSet.has(`${load.id}:2`);
+          passed = true;
+          feedbackTitle = `🎉 恭喜通關！「${quest.title}」配線完全正確`;
+          feedbackMsg = switchesLive
+            ? `太棒了！你不僅成功以單切開關控制${loadName}啟閉，更符合台灣室內配線安全規範（<strong>開關控制火線 L、中性線 N 直進負載</strong>）！`
+            : `成功以單切開關控制${loadName}啟閉！<br><span class="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200 block mt-2">💡 <strong>安全小叮嚀：</strong>實務上建議讓單切開關切斷<strong>火線 (L)</strong> 而非中性線 (N)，這樣關掉開關時燈座／家電才不會帶電更安全喔！</span>`;
+        }
+      } else if (quest.id === 's2_corridor_3way') {
+        const sw3List = AppState.components.filter(c => c.type === 'sw3');
+        const lamp = AppState.components.find(c => c.type === 'bulb' || c.type === 'fluorescent');
+        const sA = sw3List[0];
+        const sB = sw3List[1];
+
+        const combos = [
+          { a: 0, b: 0 },
+          { a: 0, b: 1 },
+          { a: 1, b: 0 },
+          { a: 1, b: 1 }
+        ];
+        const results = combos.map(c =>
+          evaluateCircuitSnapshot({ [sA.id]: { pos: c.a }, [sB.id]: { pos: c.b } })
+        );
+
+        if (results.some(r => r.shortCircuit)) {
+          feedbackTitle = '⚠️ 三路開關切換時發生短路！';
+          feedbackMsg = '在某個開關位置組合下，火線 (L) 與中性線 (N) 直接相通了！請檢查三路開關的 <code>1</code> 與 <code>3</code> 端是否誤接中性線。';
+        } else {
+          const states = results.map(r => r.poweredIds.has(lamp.id));
+          // 雙向控制的核心真值表條件：切換任一顆開關，燈具狀態必定反轉
+          const aFlipsLamp = states[0] !== states[2] && states[1] !== states[3];
+          const bFlipsLamp = states[0] !== states[1] && states[2] !== states[3];
+
+          if (aFlipsLamp && bFlipsLamp) {
+            passed = true;
+            feedbackTitle = `🎉 恭喜通關！「${quest.title}」雙向控制成功`;
+            feedbackMsg = '完美完成走廊雙向控制！現在無論從走廊哪一端切換三路開關，都能自由開啟或關閉照明燈具。';
+          } else if (!states.some(Boolean)) {
+            feedbackTitle = '燈具在所有開關組合下皆未亮起';
+            feedbackMsg = '請確認火線 (L) 接第一顆三路開關的 <code>0</code> 端，兩顆開關的 <code>1-1</code> 與 <code>3-3</code> 互相連接，第二顆的 <code>0</code> 端接燈具，燈具另一端接回中性線 (N)。';
+          } else {
+            feedbackTitle = '尚未達成「兩處皆可獨立開關」';
+            feedbackMsg = '目前只有單一開關能影響燈具，或聯絡線接錯位置。請檢查兩顆三路開關的切換端 (<code>1</code> 與 <code>3</code>) 是否正確互連。';
+          }
+        }
+      } else if (quest.id === 's4_desk_outlet') {
+        const outlet = AppState.components.find(c => c.type === 'outlet');
+        const res = evaluateCircuitSnapshot();
+
+        if (res.shortCircuit) {
+          feedbackTitle = '⚠️ 插座迴路發生短路！';
+          feedbackMsg = '偵測到火線 (L) 與中性線 (N) 直接相接短路，請檢查接線是否跨接在同兩端。';
+        } else if (!res.poweredIds.has(outlet.id)) {
+          feedbackTitle = '插座尚未獲得 110V 電源';
+          feedbackMsg = '請將 NFB 的火線 (L) 與中性線 (N) 分別連接至 110V 插座的兩個接線端子。';
+        } else {
+          const correctPolarity =
+            res.liveSet.has(`${outlet.id}:L`) && res.neutralSet.has(`${outlet.id}:N`);
+          if (correctPolarity) {
+            passed = true;
+            feedbackTitle = `🎉 恭喜通關！「${quest.title}」極性完全正確`;
+            feedbackMsg = '極性辨識滿分！你已正確將<strong>火線 (L) 接至右側短孔</strong>、<strong>中性線 (N) 接至左側長孔</strong>，書桌插座可安全供筆電使用！';
+          } else {
+            feedbackTitle = '⚠️ 插座火線與中性線「極性接反」囉！';
+            feedbackMsg = '插座雖然有 110V 電壓，但極性接反了！依照台灣室內配線標準：<br>• <strong>右側短孔 (L)</strong> 必須接 <strong>火線 (紅)</strong><br>• <strong>左側長孔 (N)</strong> 必須接 <strong>中性線 (白)</strong><br>請對調兩條導線後再檢測一次！';
+          }
+        }
+      } else if (quest.id === 's5_bedroom_circuit') {
+        // 情境 5：臥室綜合住宅配線（日光燈獨立控制、電風扇獨立控制、插座常時有電且極性正確）
+        const swList = AppState.components.filter(c => c.type === 'sw1');
+        const lamp = AppState.components.find(c => c.type === 'fluorescent');
+        const fan = AppState.components.find(c => c.type === 'fan');
+        const outlet = AppState.components.find(c => c.type === 'outlet');
+        const s0 = swList[0];
+        const s1 = swList[1];
+
+        const combos = [
+          { a: false, b: false },
+          { a: false, b: true },
+          { a: true, b: false },
+          { a: true, b: true }
+        ];
+        const results = combos.map(c =>
+          evaluateCircuitSnapshot({ [s0.id]: { isOn: c.a }, [s1.id]: { isOn: c.b } })
+        );
+
+        if (results.some(r => r.shortCircuit)) {
+          feedbackTitle = '⚠️ 臥室分支迴路發生短路！';
+          feedbackMsg = '在切換單切開關的過程中偵測到 <strong>火線 (L)</strong> 與 <strong>中性線 (N)</strong> 直接相通短路！請檢查開關接點或並聯分支是否誤將 L 與 N 直接跨接。';
+        } else {
+          // 1. 檢查插座是否常時有電且極性正確
+          const outletAlwaysOn = results.every(r => r.poweredIds.has(outlet.id));
+          const outletPolarityOk = results.every(
+            r => r.liveSet.has(`${outlet.id}:L`) && r.neutralSet.has(`${outlet.id}:N`)
+          );
+
+          // 2. 檢查日光燈與電風扇是否由兩顆單切開關各自獨立控制（不限哪一顆開關配哪一個負載）
+          const lampMatchesS0 = results.every((r, i) => r.poweredIds.has(lamp.id) === combos[i].a);
+          const lampMatchesS1 = results.every((r, i) => r.poweredIds.has(lamp.id) === combos[i].b);
+          const fanMatchesS0 = results.every((r, i) => r.poweredIds.has(fan.id) === combos[i].a);
+          const fanMatchesS1 = results.every((r, i) => r.poweredIds.has(fan.id) === combos[i].b);
+
+          const independentControlOk =
+            (lampMatchesS0 && fanMatchesS1) || (lampMatchesS1 && fanMatchesS0);
+
+          if (!outletAlwaysOn) {
+            const outletSometimesOn = results.some(r => r.poweredIds.has(outlet.id));
+            feedbackTitle = outletSometimesOn
+              ? '插座受到開關影響，未達成「常時有電」'
+              : '110V 插座尚未接通電源';
+            feedbackMsg = outletSometimesOn
+              ? '目前切換單切開關時插座會斷電！請直接從 NFB 的 <strong>火線 (L)</strong> 與 <strong>中性線 (N)</strong> 並聯分岐至插座，不要經過開關。'
+              : '請將 NFB 的 <strong>火線 (L)</strong> 接至插座右側短孔 (<code>L</code>)，<strong>中性線 (N)</strong> 接至左側長孔 (<code>N</code>)，確保插座常時供電。';
+          } else if (!outletPolarityOk) {
+            feedbackTitle = '⚠️ 臥室插座火線與中性線「極性接反」';
+            feedbackMsg = '插座雖已常時有電，但極性接反囉！請確認 <strong>火線 (L，紅)</strong> 接插座右側短孔 <code>L</code>、<strong>中性線 (N，白)</strong> 接左側長孔 <code>N</code>。';
+          } else if (!independentControlOk) {
+            const lampOk = lampMatchesS0 || lampMatchesS1;
+            const fanOk = fanMatchesS0 || fanMatchesS1;
+            if (lampOk && fanOk) {
+              feedbackTitle = '日光燈與電風扇被「同一顆開關」一起控制了';
+              feedbackMsg = '目前兩項負載沒有分開控制！請將兩顆單切開關分別接在「日光燈分支」與「電風扇分支」上，讓它們各自獨立運作。';
+            } else if (!lampOk && !fanOk) {
+              feedbackTitle = '日光燈與電風扇皆尚未達成獨立控制';
+              feedbackMsg = '請利用<strong>並聯分支接法</strong>：從 NFB 火線 (L) 分別拉線至兩顆單切開關的 <code>0</code> 端，再開關 <code>1</code> 端各別接往日光燈與電風扇，最後兩者另一端皆接回中性線 (N)。';
+            } else if (!lampOk) {
+              feedbackTitle = '「日光燈」尚未受單切開關獨立控制';
+              feedbackMsg = '電風扇與插座已正常，但日光燈無法透過另一顆單切開關單獨開關，請檢查日光燈支路的開關與中性線接線。';
+            } else {
+              feedbackTitle = '「電風扇」尚未受單切開關獨立控制';
+              feedbackMsg = '日光燈與插座已正常，但電風扇無法透過另一顆單切開關單獨開關，請檢查電風扇支路的開關與中性線接線。';
+            }
+          } else {
+            // 檢查兩條負載支路是否都由開關切斷火線（安全加分提示）
+            const resAllOff = results[0];
+            const safeLiveSwitch =
+              !resAllOff.liveSet.has(`${lamp.id}:1`) &&
+              !resAllOff.liveSet.has(`${lamp.id}:2`) &&
+              !resAllOff.liveSet.has(`${fan.id}:1`) &&
+              !resAllOff.liveSet.has(`${fan.id}:2`);
+
+            passed = true;
+            feedbackTitle = `🎉 恭喜通關！「${quest.title}」並聯分岐配線完美成功`;
+            feedbackMsg = safeLiveSwitch
+              ? '非常優秀！你已完全掌握住宅配電的<strong>電路分支與並聯接法</strong>：日光燈與電風扇各自獨立控制、插座常時供電且極性正確，且所有開關皆安全控制火線 (L)！'
+              : '恭喜完成臥室並聯分岐電路！日光燈與電風扇皆可獨立控制，插座也常時供電且極性正確。<br><span class="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200 block mt-2">💡 <strong>安全小叮嚀：</strong>實務配線建議讓單切開關切斷<strong>火線 (L)</strong>、中性線 (N) 直接並聯到日光燈與電風扇，維護時更安全喔！</span>';
+          }
+        }
+      } else if (quest.id === 's6_mc_self_hold') {
+        const pb = AppState.components.find(c => c.type === 'pb');
+        const mc = AppState.components.find(c => c.type === 'mc');
+        const fan = AppState.components.find(c => c.type === 'fan');
+
+        const rInit = evaluateCircuitSnapshot({ [pb.id]: { pressed: false }, [mc.id]: { energized: false } });
+        const rPress = evaluateCircuitSnapshot({ [pb.id]: { pressed: true }, [mc.id]: { energized: false } });
+        const rHold = evaluateCircuitSnapshot({ [pb.id]: { pressed: false }, [mc.id]: { energized: true } });
+
+        if (rInit.shortCircuit || rPress.shortCircuit || rHold.shortCircuit) {
+          feedbackTitle = '⚠️ 控制或主迴路發生短路！';
+          feedbackMsg = '操作按鈕或電磁接觸器吸合時偵測到 L 與 N 直接短路，請檢查線圈與接點配線。';
+        } else if (rInit.poweredIds.has(fan.id)) {
+          feedbackTitle = '尚未按下按鈕，排風扇就已經運轉';
+          feedbackMsg = '排風扇電源應經過電磁接觸器的常開主接點 (<code>2-1</code>) 控制，未啟動前應保持停止。';
+        } else if (!rPress.energizedIds.has(mc.id) || !rPress.poweredIds.has(fan.id)) {
+          feedbackTitle = '按下啟動按鈕時，MC 未吸合或風扇未轉';
+          feedbackMsg = '請確認按下綠色按鈕 (PB) 時，110V 電源能送入 MC 線圈 (<code>A1-A2</code>)，且主接點 (<code>2-1</code>) 能將電源送至電風扇。';
+        } else if (!rHold.energizedIds.has(mc.id) || !rHold.poweredIds.has(fan.id)) {
+          feedbackTitle = '放開按鈕後就斷電了（缺少自保迴路）';
+          feedbackMsg = '按下按鈕時會轉，但放開後 MC 就釋放了！請將 MC 的<strong>輔助常開接點 (<code>3-4</code>)</strong> 與按鈕開關 (<code>1-2</code>) <strong>並聯</strong>，才能在放開按鈕後維持自保運轉！';
+        } else {
+          passed = true;
+          feedbackTitle = `🎉 恭喜通關！「${quest.title}」自保電路成功`;
+          feedbackMsg = '太厲害了！你已成功完成工業配線最核心的「<strong>電磁接觸器自保控制迴路</strong>」，按下按鈕後排風機能持續穩定運轉！';
+        }
+      }
+
+      // 3. 自動開啟系統電源並呈現結果回饋
+      if (!AppState.powerOn) {
+        AppState.powerOn = true;
+        updatePowerUI();
+      }
+      simulateCircuit();
+
+      if (passed) {
+        AppState.completedQuests.add(quest.id);
+        saveCompletedQuests();
+        initScenarioQuests();
+        updateQuestHUD();
+        SoundFX.powerOn();
+
+        const curIdx = ALL_SCENARIO_QUESTS.findIndex(q => q.id === quest.id);
+        const nextQuest = curIdx >= 0 && curIdx < ALL_SCENARIO_QUESTS.length - 1 ? ALL_SCENARIO_QUESTS[curIdx + 1] : null;
+
+        showModal({
+          title: feedbackTitle,
+          subtitle: `${quest.code}：${quest.title}`,
+          type: 'info',
+          showCancel: Boolean(nextQuest),
+          confirmText: nextQuest ? `挑戰下一關 (${nextQuest.code})` : '太棒了！繼續練習',
+          cancelText: '留在目前關卡',
+          message: feedbackMsg,
+          onConfirm: () => {
+            if (nextQuest) {
+              selectScenarioQuest(nextQuest.id);
+            }
+          }
+        });
+        setStatus(`🏆 恭喜通過「${quest.code}：${quest.title}」！`);
+      } else {
+        SoundFX.trip();
+        showModal({
+          title: feedbackTitle,
+          subtitle: `${quest.code}：${quest.title} 檢測未通過`,
+          type: 'danger',
+          showCancel: false,
+          confirmText: '回去修改接線',
+          message: feedbackMsg
+        });
+        setStatus(`❌ 「${quest.code}」檢測未通過，請依提示調整接線後再試一次`);
+      }
+    }
+
+    // 綁定左下角任務資訊面板按鈕事件
+    document.getElementById('quest-hud-toggle').addEventListener('click', () => {
+      AppState.questHudMinimized = !AppState.questHudMinimized;
+      updateQuestHUD();
+    });
+    document.getElementById('quest-hud-close').addEventListener('click', () => {
+      AppState.activeQuestId = null;
+      initScenarioQuests();
+      updateQuestHUD();
+    });
+    document.getElementById('quest-btn-place').addEventListener('click', () => {
+      if (AppState.activeQuestId) placeQuestComponents(AppState.activeQuestId);
+    });
+    document.getElementById('quest-btn-hint').addEventListener('click', () => {
+      const quest = ALL_SCENARIO_QUESTS.find(q => q.id === AppState.activeQuestId);
+      if (!quest) return;
+      showModal({
+        title: `💡 接線提示：${quest.title}`,
+        subtitle: quest.tierTitle,
+        type: 'info',
+        showCancel: false,
+        confirmText: '我了解了',
+        message: `<div class="leading-relaxed">${quest.hint}</div>`
+      });
+    });
+    document.getElementById('quest-btn-verify').addEventListener('click', verifyCurrentQuest);
+
+    /**
+     * =========================================================================
+     * 8.2 畫布元件新增、渲染與互動事件綁定
+     * =========================================================================
+     */
     function addComponent(type, x, y, opts = {}) {
       const def = COMPONENT_DEFS[type];
       if (!def) return null;
 
-      const snappedX = Math.round(x / GRID_SIZE) * GRID_SIZE;
-      const snappedY = Math.round(y / GRID_SIZE) * GRID_SIZE;
+      const step = def.isPipe ? 8 : GRID_SIZE;
+      const snappedX = Math.max(8, Math.round(x / step) * step);
+      const snappedY = Math.max(8, Math.round(y / step) * step);
 
       const comp = {
         id: opts.id || `comp_${AppState.nextId++}`,
         type,
-        x: Math.max(16, snappedX),
-        y: Math.max(16, snappedY),
+        x: snappedX,
+        y: snappedY,
         rotation: opts.rotation || 0,
-        flipX: opts.flipX || false,
+        flipX: Boolean(opts.flipX),
         scale: opts.scale || 1,
         length: def.lengthAdjustable ? (opts.length || def.width) : undefined,
         groupId: opts.groupId || null,
-        state: { ...def.defaultState(), ...(opts.state || {}) }
+        state: {
+          ...def.defaultState(),
+          ...(opts.state || {})
+        }
       };
 
       AppState.components.push(comp);
+
       if (def.isPipe) {
         trySnapAndGroupPipes([comp]);
       }
-      selectComponent(comp.id);
+
+      AppState.selectedCompId = comp.id;
+      AppState.selectedWireId = null;
+      AppState.selectedImageId = null;
+
+      SoundFX.click();
       routeAllWires();
       simulateCircuit();
-      setStatus(
-        def.isPipe
-          ? `已新增「${def.name}」：拖曳靠近其他管口可自動接合群組，配線時點擊配電管即可引導走線`
-          : `已新增「${def.name}」，拖曳可移動，點選端子可進行自動配線`
-      );
+      renderSceneImages();
+      setStatus(`已加入「${def.shortName}」（點選元件可旋轉、翻轉或調整尺寸）`);
       return comp;
     }
 
-    // 渲染所有畫布上的配電管與電機元件
     function renderAllComponents() {
-      els.emptyHint.style.display = (AppState.components.length === 0 && AppState.sceneImages.length === 0) ? 'flex' : 'none';
+      // 更新空白沙盒提示浮水印顯示狀態
+      const hasAnyContent = AppState.components.length > 0 || AppState.sceneImages.length > 0;
+      els.emptyHint.classList.toggle('hidden', hasAnyContent);
+
+      // 正在拉線時讓既有導線穿透點擊，避免遮擋配電管選取
+      els.wireSvg.classList.toggle('wiring-mode-passthrough', Boolean(AppState.wiringStart));
+
       els.pipesLayer.innerHTML = '';
       els.compLayer.innerHTML = '';
 
-      // 正在配線時，讓既有導線與情境圖片穿透滑鼠事件，方便點選配電管作為走線路徑
-      if (AppState.wiringStart) {
-        els.wireSvg.classList.add('wiring-mode-passthrough');
-        els.sceneImageLayer.classList.add('wiring-mode-passthrough');
-      } else {
-        els.wireSvg.classList.remove('wiring-mode-passthrough');
-        els.sceneImageLayer.classList.remove('wiring-mode-passthrough');
-      }
-
+      // 若目前選取的是一支已群組化的配電管，找出同群組所有管件以顯示群組外框提示
       const selectedComp = AppState.components.find(c => c.id === AppState.selectedCompId);
-      const selectedConnectedIds = (selectedComp && COMPONENT_DEFS[selectedComp.type].isPipe)
-        ? new Set(getConnectedPipeIds(selectedComp.id))
-        : new Set();
+      const selectedGroupId = (selectedComp && COMPONENT_DEFS[selectedComp.type].isPipe && selectedComp.groupId)
+        ? selectedComp.groupId
+        : null;
 
       for (const comp of AppState.components) {
         const def = COMPONENT_DEFS[comp.type];
+        if (!def) continue;
+
         const size = getCompSize(comp);
-        const node = document.createElement('div');
         const isSelected = AppState.selectedCompId === comp.id;
-        const isInSelectedGroup = !isSelected && selectedConnectedIds.has(comp.id);
-        const isWiringVia = AppState.wiringViaPipes.includes(comp.id);
+        const isInSelectedGroup = Boolean(selectedGroupId && comp.groupId === selectedGroupId && !isSelected);
+        const isViaSelected = def.isPipe && AppState.wiringViaPipes.includes(comp.id);
 
-        if (def.isPipe) {
-          node.className = `pipe-node pointer-events-auto ${isSelected ? 'comp-selected' : ''} ${isInSelectedGroup ? 'pipe-group-highlight' : ''} ${AppState.wiringStart ? 'pipe-wiring-hover' : ''} ${isWiringVia ? 'pipe-wiring-selected' : ''}`;
-        } else {
-          node.className = `comp-node pointer-events-auto ${isSelected ? 'comp-selected' : ''}`;
-        }
-
+        const node = document.createElement('div');
         node.dataset.compId = comp.id;
+
+        const classes = [
+          def.isPipe ? 'pipe-node pointer-events-auto' : 'comp-node pointer-events-auto'
+        ];
+        if (isSelected) classes.push('comp-selected');
+        if (isInSelectedGroup) classes.push('pipe-group-highlight');
+        if (def.isPipe && AppState.wiringStart) {
+          classes.push('pipe-wiring-hover');
+          if (isViaSelected) classes.push('pipe-wiring-selected');
+        }
+        node.className = classes.join(' ');
+
         node.style.left = `${comp.x}px`;
         node.style.top = `${comp.y}px`;
         node.style.width = `${size.width}px`;
         node.style.height = `${size.height}px`;
-        node.style.transform = `rotate(${comp.rotation}deg) scale(${comp.flipX ? -comp.scale : comp.scale}, ${comp.scale})`;
         node.style.transformOrigin = 'center center';
+        node.style.transform = `rotate(${comp.rotation || 0}deg) scaleX(${comp.flipX ? -1 : 1}) scale(${comp.scale || 1})`;
 
-        // 繪製元件本體 SVG + 疊加可互動螺絲端子 (Pins)
-        const pinsSvg = def.pins.map(pin => {
-          const isStart = AppState.wiringStart && AppState.wiringStart.compId === comp.id && AppState.wiringStart.pinId === pin.id;
-          return `
-            <g class="terminal-hit ${isStart ? 'terminal-active' : ''}" data-pin-id="${pin.id}" data-pin-label="${pin.label}">
-              <!-- 加大透明點擊感應區 -->
-              <circle cx="${pin.x}" cy="${pin.y}" r="11" fill="transparent"/>
-              <!-- 高亮外環 -->
-              <circle class="terminal-ring" cx="${pin.x}" cy="${pin.y}" r="7.5" fill="rgba(255,255,255,0.85)" stroke="#64748B" stroke-width="1.5"/>
-              <!-- 擬真黃銅螺絲端子 -->
-              <circle cx="${pin.x}" cy="${pin.y}" r="4.2" fill="#D97706" stroke="#78350F" stroke-width="1"/>
-              <line x1="${pin.x - 2.6}" y1="${pin.y - 2.6}" x2="${pin.x + 2.6}" y2="${pin.y + 2.6}" stroke="#78350F" stroke-width="1"/>
-            </g>
-          `;
-        }).join('');
+        // 渲染元件主體 SVG
+        node.innerHTML = def.renderSVG(comp.state, comp);
 
-        node.innerHTML = `
-          <div class="relative w-full h-full">
-            ${def.renderSVG(comp.state, comp)}
-            ${def.pins.length > 0 ? `
-              <svg viewBox="0 0 ${size.width} ${size.height}" class="absolute inset-0 w-full h-full overflow-visible pointer-events-none">
-                <g class="pointer-events-auto">${pinsSvg}</g>
-              </svg>
-            ` : ''}
-          </div>
-        `;
+        // 若元件具有接線端子，疊加可互動的螺絲端子熱區
+        if (def.pins && def.pins.length > 0) {
+          const pinOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          pinOverlay.setAttribute('viewBox', `0 0 ${size.width} ${size.height}`);
+          pinOverlay.setAttribute('class', 'absolute inset-0 w-full h-full overflow-visible pointer-events-none');
 
-        // 綁定元件互動事件（移動拖曳、點擊開關、點擊端子配線、點擊配電管引導布線）
-        bindComponentEvents(node, comp);
+          for (const pin of def.pins) {
+            const isPinActive = Boolean(
+              AppState.wiringStart &&
+              AppState.wiringStart.compId === comp.id &&
+              AppState.wiringStart.pinId === pin.id
+            );
+
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('class', `terminal-hit pointer-events-auto ${isPinActive ? 'terminal-active' : ''}`);
+            g.dataset.pinId = pin.id;
+            g.dataset.pinLabel = pin.label;
+
+            // 外圈高亮環
+            const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            ring.setAttribute('class', 'terminal-ring');
+            ring.setAttribute('cx', pin.x);
+            ring.setAttribute('cy', pin.y);
+            ring.setAttribute('r', '7.5');
+            ring.setAttribute('fill', 'rgba(255, 255, 255, 0.88)');
+            ring.setAttribute('stroke', '#64748B');
+            ring.setAttribute('stroke-width', '1.5');
+
+            // 銅色螺絲頭
+            const screw = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            screw.setAttribute('cx', pin.x);
+            screw.setAttribute('cy', pin.y);
+            screw.setAttribute('r', '4');
+            screw.setAttribute('fill', '#D97706');
+            screw.setAttribute('stroke', '#78350F');
+            screw.setAttribute('stroke-width', '1');
+
+            // 一字螺絲槽線
+            const slot = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            slot.setAttribute('x1', pin.x - 2.6);
+            slot.setAttribute('y1', pin.y - 1.5);
+            slot.setAttribute('x2', pin.x + 2.6);
+            slot.setAttribute('y2', pin.y + 1.5);
+            slot.setAttribute('stroke', '#FEF3C7');
+            slot.setAttribute('stroke-width', '1.1');
+
+            // 寬鬆點擊感應圓
+            const hit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            hit.setAttribute('cx', pin.x);
+            hit.setAttribute('cy', pin.y);
+            hit.setAttribute('r', '11');
+            hit.setAttribute('fill', 'transparent');
+
+            g.appendChild(ring);
+            g.appendChild(screw);
+            g.appendChild(slot);
+            g.appendChild(hit);
+            pinOverlay.appendChild(g);
+          }
+
+          node.appendChild(pinOverlay);
+        }
 
         if (def.isPipe) {
           els.pipesLayer.appendChild(node);
         } else {
           els.compLayer.appendChild(node);
         }
+
+        bindComponentEvents(node, comp, def);
       }
 
       updateFloatingToolbar();
+      updateQuestHUD();
     }
 
     // 綁定單一元件上的所有滑鼠與觸控互動
-    function bindComponentEvents(node, comp) {
-      const def = COMPONENT_DEFS[comp.type];
-
-      // 1. 端子點擊（自動布線起點 / 終點）與懸停提示
+    function bindComponentEvents(node, comp, def) {
+      // 1. 接線端子點擊與懸停提示
       node.querySelectorAll('.terminal-hit').forEach(pinEl => {
         const pinId = pinEl.dataset.pinId;
         const pinLabel = pinEl.dataset.pinLabel;
 
         pinEl.addEventListener('pointerdown', e => {
-          e.stopPropagation(); // 阻止觸發元件拖曳
+          e.stopPropagation();
+        });
+
+        pinEl.addEventListener('click', e => {
+          e.stopPropagation();
+          els.pinTooltip.classList.add('hidden');
           handleTerminalClick(comp.id, pinId, pinLabel);
         });
 
@@ -3268,6 +3971,7 @@
             simulateCircuit();
           }
           window.removeEventListener('pointerup', releasePB);
+          window.removeEventListener('pointercancel', releasePB);
         };
         pbBtn.addEventListener('pointerdown', e => {
           e.stopPropagation();
@@ -3275,6 +3979,7 @@
           SoundFX.click();
           simulateCircuit();
           window.addEventListener('pointerup', releasePB);
+          window.addEventListener('pointercancel', releasePB);
         });
       }
 
@@ -3345,9 +4050,9 @@
             }
           });
 
-          updateFloatingToolbar();
           routeAllWires();
           renderWires();
+          updateFloatingToolbar();
         };
 
         const onUp = () => {
@@ -3367,6 +4072,304 @@
         window.addEventListener('pointerup', onUp);
       });
     }
+
+    /**
+     * =========================================================================
+     * 8.3 情境圖片匯入與底圖圖層管理 (位於所有元件與電管下方，互不影響)
+     * =========================================================================
+     */
+    const IMG_SCALE_MIN = 0.2;
+    const IMG_SCALE_MAX = 3.0;
+
+    function importScenePngFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const dataUrl = ev.target.result;
+        const imageObj = new Image();
+        imageObj.onload = () => {
+          const rect = els.viewport.getBoundingClientRect();
+          const maxInitW = Math.max(240, (rect.width / AppState.zoom) * 0.62);
+          const maxInitH = Math.max(200, (rect.height / AppState.zoom) * 0.62);
+          const ratio = Math.min(1, maxInitW / imageObj.naturalWidth, maxInitH / imageObj.naturalHeight);
+          const baseW = Math.round(imageObj.naturalWidth * ratio);
+          const baseH = Math.round(imageObj.naturalHeight * ratio);
+
+          const centerWorld = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          const newImg = {
+            id: `img_${AppState.nextId++}`,
+            name: file.name || '情境底圖.png',
+            dataUrl,
+            x: Math.max(16, Math.round(centerWorld.x - baseW / 2)),
+            y: Math.max(16, Math.round(centerWorld.y - baseH / 2)),
+            width: baseW,
+            height: baseH,
+            scale: 1,
+            opacity: 1,
+            locked: false
+          };
+
+          AppState.sceneImages.push(newImg);
+          AppState.selectedImageId = newImg.id;
+          AppState.selectedCompId = null;
+          AppState.selectedWireId = null;
+
+          SoundFX.click();
+          renderSceneImages();
+          renderAllComponents();
+          renderWires();
+          setStatus(`🖼️ 已匯入情境圖片「${newImg.name}」，可拖曳四個角落縮放或鎖定底圖`);
+        };
+        imageObj.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderSceneImages() {
+      const hasAnyContent = AppState.components.length > 0 || AppState.sceneImages.length > 0;
+      els.emptyHint.classList.toggle('hidden', hasAnyContent);
+
+      // 1. 更新左側「情境圖片匯入」清單
+      const listEl = document.getElementById('scene-image-list');
+      if (listEl) {
+        listEl.innerHTML = '';
+        for (const img of AppState.sceneImages) {
+          const isSel = AppState.selectedImageId === img.id;
+          const row = document.createElement('div');
+          row.className = `flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] cursor-pointer transition ${
+            isSel ? 'border-sky-500 bg-sky-50 text-sky-900 font-semibold' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+          }`;
+          row.innerHTML = `
+            <span class="truncate flex-1" title="${img.name}">${img.locked ? '🔒 ' : '🖼️ '}${img.name}</span>
+            <span class="font-mono text-[10px] text-slate-500 shrink-0">${Math.round(img.scale * 100)}%</span>
+            <button type="button" data-del-img="${img.id}" title="移除此底圖" class="text-rose-500 hover:text-rose-700 px-1 font-bold">✕</button>
+          `;
+          row.addEventListener('click', e => {
+            if (e.target.closest('[data-del-img]')) return;
+            AppState.selectedImageId = img.id;
+            AppState.selectedCompId = null;
+            AppState.selectedWireId = null;
+            renderSceneImages();
+            renderAllComponents();
+            renderWires();
+          });
+          row.querySelector('[data-del-img]').addEventListener('click', e => {
+            e.stopPropagation();
+            deleteSceneImage(img.id);
+          });
+          listEl.appendChild(row);
+        }
+      }
+
+      // 2. 渲染畫布底層情境圖片
+      els.sceneImageLayer.innerHTML = '';
+      for (const img of AppState.sceneImages) {
+        const isSelected = AppState.selectedImageId === img.id;
+        const w = img.width * img.scale;
+        const h = img.height * img.scale;
+
+        const box = document.createElement('div');
+        box.dataset.imageId = img.id;
+        box.className = `scene-img-node ${img.locked ? 'pointer-events-none' : 'pointer-events-auto'} ${isSelected ? 'scene-img-selected' : ''}`;
+        box.style.left = `${img.x}px`;
+        box.style.top = `${img.y}px`;
+        box.style.width = `${w}px`;
+        box.style.height = `${h}px`;
+        box.style.opacity = `${img.opacity}`;
+
+        const imgEl = document.createElement('img');
+        imgEl.src = img.dataUrl;
+        imgEl.alt = img.name;
+        imgEl.draggable = false;
+        imgEl.className = 'w-full h-full object-contain pointer-events-none select-none';
+        box.appendChild(imgEl);
+
+        // 若選取且未鎖定，顯示四個角落等比例縮放控制點
+        if (isSelected && !img.locked) {
+          const corners = [
+            { pos: 'nw', cls: '-top-2 -left-2 cursor-nwse-resize' },
+            { pos: 'ne', cls: '-top-2 -right-2 cursor-nesw-resize' },
+            { pos: 'sw', cls: '-bottom-2 -left-2 cursor-nesw-resize' },
+            { pos: 'se', cls: '-bottom-2 -right-2 cursor-nwse-resize' }
+          ];
+          corners.forEach(c => {
+            const handle = document.createElement('div');
+            handle.className = `scene-resize-handle ${c.cls}`;
+            handle.title = '拖曳以等比例縮放情境圖片';
+            handle.addEventListener('pointerdown', e => {
+              e.stopPropagation();
+              const startClientX = e.clientX;
+              const startScale = img.scale;
+              const origX = img.x;
+              const origY = img.y;
+              const origW = img.width * startScale;
+              const origH = img.height * startScale;
+              const signX = c.pos.includes('e') ? 1 : -1;
+
+              const onResizeMove = ev => {
+                const dxWorld = ((ev.clientX - startClientX) / AppState.zoom) * signX;
+                const nextW = Math.max(img.width * IMG_SCALE_MIN, Math.min(img.width * IMG_SCALE_MAX, origW + dxWorld));
+                const nextScale = +(nextW / img.width).toFixed(3);
+                const nextH = img.height * nextScale;
+
+                img.scale = nextScale;
+                if (c.pos.includes('w')) img.x = origX + (origW - nextW);
+                if (c.pos.includes('n')) img.y = origY + (origH - nextH);
+
+                box.style.left = `${img.x}px`;
+                box.style.top = `${img.y}px`;
+                box.style.width = `${nextW}px`;
+                box.style.height = `${nextH}px`;
+                updateImageToolbar();
+              };
+
+              const onResizeUp = () => {
+                window.removeEventListener('pointermove', onResizeMove);
+                window.removeEventListener('pointerup', onResizeUp);
+                renderSceneImages();
+              };
+
+              window.addEventListener('pointermove', onResizeMove);
+              window.addEventListener('pointerup', onResizeUp);
+            });
+            box.appendChild(handle);
+          });
+        }
+
+        // 拖曳移動情境圖片
+        box.addEventListener('pointerdown', e => {
+          if (e.button !== 0 || img.locked) return;
+          e.stopPropagation();
+
+          AppState.selectedImageId = img.id;
+          AppState.selectedCompId = null;
+          AppState.selectedWireId = null;
+          renderSceneImages();
+          renderAllComponents();
+          renderWires();
+
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const origX = img.x;
+          const origY = img.y;
+
+          const onImgMove = ev => {
+            const dx = (ev.clientX - startX) / AppState.zoom;
+            const dy = (ev.clientY - startY) / AppState.zoom;
+            img.x = origX + dx;
+            img.y = origY + dy;
+            const liveBox = els.sceneImageLayer.querySelector(`[data-image-id="${img.id}"]`);
+            if (liveBox) {
+              liveBox.style.left = `${img.x}px`;
+              liveBox.style.top = `${img.y}px`;
+            }
+            updateImageToolbar();
+          };
+
+          const onImgUp = () => {
+            window.removeEventListener('pointermove', onImgMove);
+            window.removeEventListener('pointerup', onImgUp);
+          };
+
+          window.addEventListener('pointermove', onImgMove);
+          window.addEventListener('pointerup', onImgUp);
+        });
+
+        els.sceneImageLayer.appendChild(box);
+      }
+
+      updateImageToolbar();
+    }
+
+    function updateImageToolbar() {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) {
+        els.imgToolbar.classList.add('hidden');
+        return;
+      }
+
+      els.imgTbName.textContent = img.name;
+      els.imgTbScaleVal.textContent = `${Math.round(img.scale * 100)}%`;
+      els.imgTbOpacity.value = Math.round(img.opacity * 100);
+      const lockSpan = els.imgTbLock.querySelector('span');
+      if (lockSpan) {
+        lockSpan.textContent = img.locked ? '解除鎖定' : '鎖定底圖';
+      }
+
+      els.imgToolbar.classList.remove('hidden');
+      const tbRect = els.imgToolbar.getBoundingClientRect();
+      const vpRect = els.viewport.getBoundingClientRect();
+
+      const leftV = img.x * AppState.zoom + AppState.panX;
+      const rightV = (img.x + img.width * img.scale) * AppState.zoom + AppState.panX;
+      const topV = img.y * AppState.zoom + AppState.panY;
+      const bottomV = (img.y + img.height * img.scale) * AppState.zoom + AppState.panY;
+
+      let left = (leftV + rightV) / 2 - tbRect.width / 2;
+      let top = topV - tbRect.height - 12;
+      if (top < 8) top = bottomV + 12;
+      left = Math.max(8, Math.min(vpRect.width - tbRect.width - 8, left));
+      top = Math.max(8, Math.min(vpRect.height - tbRect.height - 8, top));
+
+      els.imgToolbar.style.left = `${left}px`;
+      els.imgToolbar.style.top = `${top}px`;
+    }
+
+    function deleteSceneImage(imgId) {
+      AppState.sceneImages = AppState.sceneImages.filter(i => i.id !== imgId);
+      if (AppState.selectedImageId === imgId) {
+        AppState.selectedImageId = null;
+      }
+      SoundFX.click();
+      renderSceneImages();
+      renderAllComponents();
+      setStatus('已移除情境圖片');
+    }
+
+    // 綁定情境圖片匯入與工具列控制事件
+    els.sceneImgInput.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (file) importScenePngFile(file);
+    });
+
+    els.imgTbScaleDown.addEventListener('click', () => {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) return;
+      img.scale = Math.max(IMG_SCALE_MIN, +(img.scale - 0.1).toFixed(2));
+      SoundFX.click();
+      renderSceneImages();
+    });
+
+    els.imgTbScaleUp.addEventListener('click', () => {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) return;
+      img.scale = Math.min(IMG_SCALE_MAX, +(img.scale + 0.1).toFixed(2));
+      SoundFX.click();
+      renderSceneImages();
+    });
+
+    els.imgTbOpacity.addEventListener('input', e => {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) return;
+      img.opacity = Math.max(0.15, Math.min(1, Number(e.target.value) / 100));
+      const box = els.sceneImageLayer.querySelector(`[data-image-id="${img.id}"]`);
+      if (box) box.style.opacity = `${img.opacity}`;
+    });
+
+    els.imgTbLock.addEventListener('click', () => {
+      const img = AppState.sceneImages.find(i => i.id === AppState.selectedImageId);
+      if (!img) return;
+      img.locked = !img.locked;
+      SoundFX.click();
+      renderSceneImages();
+      setStatus(img.locked ? '🔒 已鎖定情境底圖位置（仍可從左側列表選取解除鎖定）' : '🔓 已解除情境底圖鎖定');
+    });
+
+    els.imgTbDelete.addEventListener('click', () => {
+      if (AppState.selectedImageId) {
+        deleteSceneImage(AppState.selectedImageId);
+      }
+    });
 
     // 處理點擊端子進行自動布線
     function handleTerminalClick(compId, pinId, pinLabel) {
@@ -4445,6 +5448,7 @@
 
     // 啟動初始化（維持預設空白沙盒模式）
     initComponentLibrary();
+    initScenarioQuests();
     applyCanvasTransform();
     renderAllComponents();
     renderSceneImages();
