@@ -77,500 +77,411 @@
     .glow-cool {
       filter: drop-shadow(0 0 10px rgba(186, 230, 253, 0.95));
     }
+    .glow-emerald {
+      filter: drop-shadow(0 0 12px rgba(34, 197, 94, 0.9));
+    }
 
     /* 端子高亮效果 */
     .terminal-hit {
       cursor: crosshair;
-      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .terminal-hit .terminal-ring {
+      transition: all 0.15s ease;
     }
     .terminal-hit:hover .terminal-ring {
+      fill: rgba(59, 130, 246, 0.25);
       stroke: #2563EB;
-      stroke-width: 2.5;
-      fill: rgba(59, 130, 246, 0.22);
+      stroke-width: 2.2;
+      r: 9.5;
     }
     .terminal-active .terminal-ring {
-      stroke: #EA580C;
-      stroke-width: 3;
-      fill: rgba(249, 115, 22, 0.3);
+      fill: rgba(34, 197, 94, 0.35);
+      stroke: #16A34A;
+      stroke-width: 2.6;
+      r: 10;
     }
 
-    /* 導線互動游標與懸停高亮 */
-    .wire-group {
-      cursor: pointer;
-    }
-    .wire-group:hover .wire-hover-halo {
-      stroke: rgba(37, 99, 235, 0.28);
-    }
-    .wire-selected .wire-hover-halo {
-      stroke: rgba(234, 88, 12, 0.38);
-    }
-
-    /* 元件容器選取框 */
-    .comp-node {
+    /* 畫布元件與配電管選取、群組與穿管狀態樣式 */
+    .comp-node, .pipe-node {
       position: absolute;
       cursor: grab;
-      touch-action: none;
+      transition: filter 0.12s ease;
     }
-    .comp-node:active {
+    .comp-node:active, .pipe-node:active {
       cursor: grabbing;
     }
     .comp-selected {
       outline: 2px dashed #2563EB;
       outline-offset: 4px;
       border-radius: 8px;
-      background-color: rgba(239, 246, 255, 0.35);
-    }
-
-    /* 配電管專用樣式與布線模式穿透提示 */
-    .pipe-node {
-      position: absolute;
-      cursor: grab;
-      touch-action: none;
-    }
-    .pipe-node:active {
-      cursor: grabbing;
-    }
-    .pipe-wiring-hover {
-      cursor: crosshair !important;
-    }
-    .pipe-wiring-hover:hover {
-      filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.65));
-    }
-    .pipe-wiring-selected {
-      outline: 2.5px solid #EA580C;
-      outline-offset: 2px;
-      border-radius: 6px;
-      background-color: rgba(254, 215, 170, 0.28);
-      filter: drop-shadow(0 0 8px rgba(234, 88, 12, 0.75));
+      filter: drop-shadow(0 4px 10px rgba(37, 99, 235, 0.22));
     }
     .pipe-group-highlight {
-      outline: 2px dashed #0284C7;
+      outline: 2px dotted #0284C7;
       outline-offset: 3px;
       border-radius: 6px;
-      background-color: rgba(224, 242, 254, 0.25);
     }
-    /* 正在拉線時讓既有導線不阻擋點擊配電管 */
+    .pipe-wiring-hover {
+      cursor: pointer !important;
+    }
+    .pipe-wiring-hover:hover {
+      filter: drop-shadow(0 0 8px rgba(14, 165, 233, 0.75));
+    }
+    .pipe-wiring-selected {
+      outline: 2.5px solid #0284C7;
+      outline-offset: 3px;
+      border-radius: 6px;
+      filter: drop-shadow(0 0 10px rgba(2, 132, 199, 0.6));
+    }
+
+    /* 導線互動光暈與拉線穿透 */
+    .wire-group {
+      cursor: pointer;
+    }
+    .wire-group:hover .wire-hover-halo {
+      stroke: rgba(59, 130, 246, 0.35);
+    }
+    .wire-selected .wire-hover-halo {
+      stroke: rgba(37, 99, 235, 0.55);
+    }
     .wiring-mode-passthrough,
     .wiring-mode-passthrough * {
       pointer-events: none !important;
     }
 
-    /* 情境底圖專用樣式（位於所有元件、導線與配電管之下） */
+    /* 情境圖片底圖樣式與四角落縮放控制點 */
     .scene-img-node {
       position: absolute;
-      cursor: grab;
-      touch-action: none;
-    }
-    .scene-img-node:active {
-      cursor: grabbing;
+      cursor: move;
     }
     .scene-img-selected {
-      outline: 2px dashed #0EA5E9;
+      outline: 2px dashed #0284C7;
       outline-offset: 2px;
     }
     .scene-resize-handle {
       position: absolute;
       width: 14px;
       height: 14px;
+      border-radius: 9999px;
       background-color: #FFFFFF;
       border: 2.5px solid #0284C7;
-      border-radius: 9999px;
       box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
       z-index: 5;
     }
 
-    /* 自訂捲軸樣式 */
-    ::-webkit-scrollbar {
+    /* 自訂捲軸美化 */
+    .custom-scroll::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
-    ::-webkit-scrollbar-track {
-      background: #F1F5F9;
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
     }
-    ::-webkit-scrollbar-thumb {
+    .custom-scroll::-webkit-scrollbar-thumb {
       background: #CBD5E1;
       border-radius: 9999px;
     }
-    ::-webkit-scrollbar-thumb:hover {
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
       background: #94A3B8;
     }
   </style>
 </head>
 <body class="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 text-slate-900">
+  <!-- 隱藏檔案選取器：載入 JSON 專案檔 與 匯入 PNG 情境底圖 -->
+  <input type="file" id="file-load-input" accept=".json,application/json" class="hidden" />
+  <input type="file" id="scene-img-input" accept="image/png,image/*" class="hidden" />
 
   <!-- ======================================================================
-       主容器：2:8 專業版面配置 (左側 20% 工具庫 / 右側 80% 畫布區)
+       頂部系統控制列 (Header)
        ====================================================================== -->
-  <div class="flex flex-1 h-full w-full overflow-hidden">
-
-    <!-- ==================== 左側工具庫 (寬度 20%) ==================== -->
-    <aside id="sidebar" class="w-1/5 min-w-[240px] max-w-[320px] h-full bg-white border-r border-slate-200 flex flex-col shadow-sm z-20">
-      <!-- 系統標題區 -->
-      <div class="px-4 py-3.5 border-b border-slate-200 bg-slate-50/80">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
-            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-          </div>
-          <div class="min-w-0">
-            <h1 class="text-sm font-bold text-slate-800 truncate">室內配線模擬平台</h1>
-            <p class="text-[11px] text-slate-500 truncate">國中生活科技互動教具</p>
-          </div>
+  <header class="h-14 shrink-0 bg-white border-b border-slate-200 px-3 sm:px-4 flex items-center justify-between gap-2 z-30 shadow-2xs">
+    <!-- 左側：品牌標題、送電主控與帶電路徑開關 -->
+    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div class="hidden md:block leading-tight">
+          <h1 class="text-sm font-bold text-slate-800 tracking-tight">室內配線互動學習模擬平台</h1>
+          <p class="text-[10px] text-slate-500">生活科技教學系統 · AC 110V / DC 12V</p>
         </div>
       </div>
 
-      <!-- 導線顏色選擇器（符合台灣室內配線標準） -->
-      <div class="px-4 py-3 border-b border-slate-200 bg-white">
+      <div class="h-6 w-px bg-slate-200 hidden md:block"></div>
+
+      <!-- 送電 / 斷電主控按鈕 -->
+      <button id="btn-power-toggle" type="button"
+        class="flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-sm border bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200 active:scale-95 shrink-0">
+        <span id="power-led" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+        <span id="power-btn-text">斷電中 (點此送電)</span>
+      </button>
+
+      <!-- 顯示帶電路徑開關 -->
+      <label class="hidden lg:flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer select-none px-2 py-1 rounded-lg hover:bg-slate-100 shrink-0">
+        <input id="toggle-live-overlay" type="checkbox" checked class="w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500" />
+        <span>顯示帶電路徑</span>
+      </label>
+
+      <!-- 即時操作狀態提示列 -->
+      <div class="hidden xl:flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 max-w-md min-w-0">
+        <span class="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
+        <span id="status-text" class="text-xs text-slate-600 truncate">拖曳左側元件至畫布，點擊螺絲端子即可自動直角布線</span>
+      </div>
+    </div>
+
+    <!-- 右側：範例選單、另存新檔、載入檔案與清空畫布 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <select id="preset-select" title="載入內建教學範例"
+        class="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+        <option value="">📚 載入教學範例...</option>
+        <option value="single_lamp">範例 1：單切開關控制燈泡</option>
+        <option value="three_way">範例 2：樓梯間三路開關雙控</option>
+        <option value="mc_latch">範例 3：電磁接觸器自保控制</option>
+        <option value="emergency_backup">範例 4：備用電源市電充電與斷電緊急照明</option>
+      </select>
+
+      <button id="btn-save-file" type="button" title="另存新檔 (Ctrl+S)"
+        class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 active:scale-95 transition">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+        </svg>
+        <span class="hidden sm:inline">另存新檔</span>
+      </button>
+
+      <button id="btn-load-file" type="button" title="載入先前儲存的 .json 配線檔"
+        class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 active:scale-95 transition">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span class="hidden sm:inline">載入檔案</span>
+      </button>
+
+      <button id="btn-clear-canvas" type="button" title="清空整個畫布"
+        class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 active:scale-95 transition">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
+        <span class="hidden sm:inline">清空</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================================================================
+       主工作區：左側元件庫＆任務闖關 + 右側互動 CAD 畫布
+       ====================================================================== -->
+  <div class="flex-1 flex min-h-0 overflow-hidden">
+    <!-- 左側欄位：導線選色、元件庫與下方任務闖關情境題目 -->
+    <aside class="w-64 sm:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col min-h-0 z-20">
+      <!-- 1. 導線顏色選擇器（固定於側欄頂部） -->
+      <div class="p-3 border-b border-slate-200 bg-slate-50/70 shrink-0">
         <div class="flex items-center justify-between mb-2">
-          <span class="text-xs font-bold text-slate-700 tracking-wide">導線設定 (台灣配線標準)</span>
-          <span id="current-wire-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">火線 (紅)</span>
+          <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">導線顏色規範</span>
+          <span id="current-wire-badge" class="text-[10px] font-semibold px-1.5 py-0.5 rounded border bg-red-50 text-red-700 border-red-200">火線 (紅)</span>
         </div>
-        <div class="grid grid-cols-2 gap-1.5" id="wire-color-selector">
-          <!-- 火線 (紅) -->
-          <button data-wire-type="live_red" class="wire-btn flex items-center gap-2 px-2.5 py-1.5 rounded-lg border-2 border-blue-600 bg-blue-50/60 text-left transition-all hover:bg-slate-50">
-            <span class="w-4 h-4 rounded-full bg-red-600 border border-red-800 shrink-0 shadow-inner"></span>
-            <div class="leading-tight min-w-0">
-              <div class="text-[11px] font-bold text-slate-800">火線 (L)</div>
-              <div class="text-[10px] text-slate-500">紅色電源線</div>
-            </div>
+        <div id="wire-color-selector" class="grid grid-cols-5 gap-1.5">
+          <button type="button" data-wire-type="live_red" title="火線 L (紅色)"
+            class="wire-btn flex flex-col items-center gap-1 py-1.5 px-1 rounded-lg border-2 border-blue-600 bg-blue-50/60 transition">
+            <span class="w-4 h-4 rounded-full bg-red-600 border border-red-800 shadow-2xs"></span>
+            <span class="text-[10px] font-bold text-slate-700">火線</span>
           </button>
-          <!-- 中性線 (白，附深色外框) -->
-          <button data-wire-type="neutral_white" class="wire-btn flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-left transition-all hover:bg-slate-50">
-            <span class="w-4 h-4 rounded-full bg-white border-2 border-slate-600 shrink-0 shadow-inner"></span>
-            <div class="leading-tight min-w-0">
-              <div class="text-[11px] font-bold text-slate-800">中性線 (N)</div>
-              <div class="text-[10px] text-slate-500">白色迴路線</div>
-            </div>
+          <button type="button" data-wire-type="neutral_white" title="中性線 N (白色)"
+            class="wire-btn flex flex-col items-center gap-1 py-1.5 px-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition">
+            <span class="w-4 h-4 rounded-full bg-white border-2 border-slate-400 shadow-2xs"></span>
+            <span class="text-[10px] font-bold text-slate-700">中性</span>
           </button>
-          <!-- 控制線 (黃) -->
-          <button data-wire-type="control_yellow" class="wire-btn flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-left transition-all hover:bg-slate-50">
-            <span class="w-4 h-4 rounded-full bg-amber-400 border border-amber-600 shrink-0 shadow-inner"></span>
-            <div class="leading-tight min-w-0">
-              <div class="text-[11px] font-bold text-slate-800">控制線</div>
-              <div class="text-[10px] text-slate-500">黃色開關線</div>
-            </div>
+          <button type="button" data-wire-type="control_yellow" title="控制線 (黃色)"
+            class="wire-btn flex flex-col items-center gap-1 py-1.5 px-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition">
+            <span class="w-4 h-4 rounded-full bg-amber-400 border border-amber-600 shadow-2xs"></span>
+            <span class="text-[10px] font-bold text-slate-700">控制</span>
           </button>
-          <!-- 控制線/接地 (綠) -->
-          <button data-wire-type="control_green" class="wire-btn flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-left transition-all hover:bg-slate-50">
-            <span class="w-4 h-4 rounded-full bg-emerald-500 border border-emerald-700 shrink-0 shadow-inner"></span>
-            <div class="leading-tight min-w-0">
-              <div class="text-[11px] font-bold text-slate-800">控制線</div>
-              <div class="text-[10px] text-slate-500">綠色輔助線</div>
-            </div>
+          <button type="button" data-wire-type="control_green" title="聯絡/接地線 (綠色)"
+            class="wire-btn flex flex-col items-center gap-1 py-1.5 px-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition">
+            <span class="w-4 h-4 rounded-full bg-emerald-500 border border-emerald-700 shadow-2xs"></span>
+            <span class="text-[10px] font-bold text-slate-700">綠線</span>
+          </button>
+          <button type="button" data-wire-type="control_blue" title="直流/輔助線 (藍色)"
+            class="wire-btn flex flex-col items-center gap-1 py-1.5 px-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition">
+            <span class="w-4 h-4 rounded-full bg-sky-500 border border-sky-700 shadow-2xs"></span>
+            <span class="text-[10px] font-bold text-slate-700">藍線</span>
           </button>
         </div>
       </div>
 
-      <!-- 左側可捲動主區域：上方為元件庫、下方為任務闖關情境題目 -->
-      <div id="sidebar-scroll-area" class="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        <!-- 折疊式元件庫（預設全部收合 [+]） -->
-        <div class="space-y-2.5" id="component-library">
-          <div class="text-[11px] font-semibold text-slate-400 px-1 uppercase tracking-wider flex items-center justify-between">
-            <span>元件庫 (拖曳或點擊加入)</span>
-          </div>
-          <!-- 動態由 JS 渲染四大分類與情境圖片匯入，預設收合 [+] -->
-        </div>
+      <!-- 2. 可捲動區域：元件庫 + 任務闖關情境題目 -->
+      <div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-4">
+        <!-- 元件庫容器（由 initComponentLibrary 動態產生） -->
+        <div id="component-library" class="space-y-2"></div>
 
-        <!-- 分隔線與任務闖關情境題目（依難易程度分層） -->
-        <div class="pt-3 border-t border-slate-200 space-y-2.5" id="scenario-quests-section">
-          <div class="px-1 flex items-center justify-between">
+        <!-- 分隔線與任務闖關情境題目（劃分於元件庫下方） -->
+        <div class="pt-3 border-t border-slate-200 space-y-2">
+          <div class="flex items-center justify-between px-1">
             <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider flex items-center gap-1">
-              <svg class="w-3.5 h-3.5 text-indigo-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
-              </svg>
+              <span>🎯</span>
               <span>任務闖關情境題目</span>
             </span>
-            <span id="quest-progress-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">0 / 6 通關</span>
+            <span id="quest-progress-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">0 / 9 通關</span>
           </div>
-          <!-- 動態由 JS 渲染各層級情境題目 -->
           <div id="scenario-quest-list" class="space-y-2"></div>
-        </div>
-      </div>
-      <!-- 隱藏的 PNG 情境圖片選擇器 -->
-      <input type="file" id="scene-img-input" accept=".png,image/png" class="hidden" />
-
-      <!-- 底部操作小提示 -->
-      <div class="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 space-y-1">
-        <div class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-          <span>點擊兩端子的螺絲接點即可自動直角布線</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>
-          <span>配線途中點擊配電管，導線會沿管路內部走線</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-          <span>快速雙擊導線可跳出刪除確認視窗</span>
         </div>
       </div>
     </aside>
 
-    <!-- ==================== 右側畫布區 (寬度 80%) ==================== -->
-    <main class="w-4/5 flex-1 h-full flex flex-col relative overflow-hidden">
+    <!-- 右側：互動配線畫布視窗 -->
+    <main id="canvas-viewport" class="flex-1 relative overflow-hidden cad-grid-bg">
+      <!-- 世界座標變換容器（依層級：情境底圖 < 配電管 < 導線 < 電機元件） -->
+      <div id="canvas-world" class="absolute top-0 left-0 w-0 h-0 origin-top-left overflow-visible">
+        <!-- 圖層 1：情境底圖（固定位於最底層，不影響元件與配電管操作） -->
+        <div id="scene-image-layer" class="absolute top-0 left-0 w-0 h-0 overflow-visible" style="z-index: 1;"></div>
+        <!-- 圖層 2：PVC 配電管 -->
+        <div id="pipes-layer" class="absolute top-0 left-0 w-0 h-0 overflow-visible" style="z-index: 10;"></div>
+        <!-- 圖層 3：正交導線 SVG -->
+        <svg id="wire-svg-layer" width="1" height="1" class="absolute top-0 left-0 overflow-visible pointer-events-none" style="z-index: 20;"></svg>
+        <!-- 圖層 4：電機元件 -->
+        <div id="components-layer" class="absolute top-0 left-0 w-0 h-0 overflow-visible" style="z-index: 30;"></div>
+      </div>
 
-      <!-- 頂部控制工具列 -->
-      <header class="h-14 bg-white/95 backdrop-blur border-b border-slate-200 px-4 flex items-center justify-between z-20 shrink-0 shadow-sm">
-        <!-- 左側：送電 / 斷電主控與狀態指示 -->
-        <div class="flex items-center gap-3 min-w-0">
-          <button id="btn-power-toggle" class="flex items-center gap-2.5 px-4 py-2 rounded-xl font-bold text-sm transition-all shadow-sm border bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200 active:scale-95 shrink-0">
-            <span id="power-led" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-            <span id="power-btn-text">斷電中 (點此送電)</span>
-          </button>
-
-          <!-- 顯示帶電火線流動路徑開關 -->
-          <label class="hidden md:flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer select-none shrink-0">
-            <input id="toggle-live-overlay" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
-            <span>顯示帶電路徑</span>
-          </label>
-
-          <!-- 即時操作狀態列 -->
-          <span id="status-text" class="hidden xl:inline-block text-xs text-slate-500 truncate max-w-[300px]">
-            請展開左側元件庫，拖曳元件至畫布開始接線
-          </span>
-        </div>
-
-        <!-- 右側：教學範例、檔案存取與清空畫布 -->
-        <div class="flex items-center gap-2 shrink-0">
-          <!-- 教學範例快速載入下拉選單 -->
-          <select id="preset-select" title="快速載入生活科技教學範例" class="text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg px-2.5 py-2 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
-            <option value="">載入教學範例...</option>
-            <option value="single_lamp">範例 1：單切開關控制燈泡</option>
-            <option value="three_way">範例 2：樓梯間三路開關雙控</option>
-            <option value="mc_latch">範例 3：電磁接觸器自保電路</option>
-          </select>
-
-          <!-- 另存新檔按鈕 -->
-          <button id="btn-save-file" title="將目前畫布配線另存新檔 (.json) (Ctrl+S)" class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 active:scale-95 transition-all">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-            </svg>
-            <span class="hidden sm:inline">另存新檔</span>
-          </button>
-
-          <!-- 載入檔案按鈕與隱藏檔案選擇器 -->
-          <button id="btn-load-file" title="從本機載入先前儲存的配線檔案 (.json)" class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-300 hover:bg-slate-200 active:scale-95 transition-all">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-            </svg>
-            <span class="hidden sm:inline">載入檔案</span>
-          </button>
-          <input type="file" id="file-load-input" accept=".json,application/json" class="hidden" />
-
-          <!-- 清空畫布按鈕 -->
-          <button id="btn-clear-canvas" class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 active:scale-95 transition-all">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-            <span>清空畫布</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- 畫布主互動區域 -->
-      <div id="canvas-viewport" class="relative flex-1 w-full h-full cad-grid-bg overflow-hidden cursor-default">
-        <!-- 可縮放與平移的世界座標容器 (World Container) -->
-        <div id="canvas-world" class="absolute left-0 top-0 w-0 h-0 origin-top-left pointer-events-none z-10">
-          <!-- 情境圖片底圖圖層（位於最底層，確保配電管、導線與元件均在其上方且互不影響） -->
-          <div id="scene-image-layer" class="absolute left-0 top-0 z-[1] pointer-events-none"></div>
-
-          <!-- 配電管圖層（位於導線下方、情境圖片上方，讓導線清楚顯示在配電管內部） -->
-          <div id="pipes-layer" class="absolute left-0 top-0 z-[5] pointer-events-none"></div>
-
-          <!-- SVG 導線圖層（位於配電管上方、電機元件下方，設為 overflow-visible 以免縮放平移被裁切） -->
-          <svg id="wire-svg-layer" class="absolute left-0 top-0 w-[1px] h-[1px] overflow-visible pointer-events-none z-10"></svg>
-
-          <!-- 元件 HTML/SVG 圖層（位於最上層，確保開關與端子操作不被遮擋） -->
-          <div id="components-layer" class="absolute left-0 top-0 z-20 pointer-events-none"></div>
-        </div>
-
-        <!-- 浮動元件變形工具列（選取元件時顯示：旋轉、翻轉、縮放/調長、分離群組、刪除） -->
-        <div id="comp-toolbar" class="hidden absolute z-30 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-xl px-2 py-1.5 flex items-center gap-1 text-xs">
-          <span id="toolbar-comp-name" class="font-bold text-slate-700 px-2 border-r border-slate-200 mr-0.5">元件</span>
-          <button id="tb-rotate" title="順時針旋轉" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700 flex items-center gap-1 transition">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span id="tb-rotate-label" class="hidden sm:inline">旋轉</span>
-          </button>
-          <button id="tb-flip" title="水平翻轉" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-700 flex items-center gap-1 transition">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-            </svg>
-            <span class="hidden sm:inline">翻轉</span>
-          </button>
-          <div id="tb-scale-group" class="flex items-center gap-1 border-l border-slate-200 pl-1.5 ml-0.5">
-            <button id="tb-scale-down" title="縮小 / 縮短" class="w-6 h-6 rounded hover:bg-slate-100 font-bold text-slate-700">-</button>
-            <span id="tb-scale-val" class="min-w-[44px] text-center font-mono text-[11px] text-slate-600">100%</span>
-            <button id="tb-scale-up" title="放大 / 伸長" class="w-6 h-6 rounded hover:bg-slate-100 font-bold text-slate-700">+</button>
-          </div>
-          <button id="tb-ungroup" title="將此管件從群組分離" class="hidden p-1.5 ml-0.5 rounded-lg hover:bg-amber-100 text-amber-700 border-l border-slate-200 flex items-center gap-1 transition">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-            </svg>
-            <span class="hidden sm:inline">分離</span>
-          </button>
-          <button id="tb-delete" title="刪除元件" class="p-1.5 ml-1 rounded-lg hover:bg-rose-100 text-rose-600 transition">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-          </button>
-        </div>
-
-        <!-- 浮動情境圖片工具列（選取情境底圖時顯示：縮放、透明度、鎖定、刪除） -->
-        <div id="img-toolbar" class="hidden absolute z-30 bg-white/95 backdrop-blur border border-sky-200 shadow-lg rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-xs">
-          <span id="img-tb-name" class="font-bold text-sky-700 px-2 border-r border-slate-200 max-w-[120px] truncate">情境底圖</span>
-          <div class="flex items-center gap-1">
-            <button id="img-tb-scale-down" title="縮小圖片" class="w-6 h-6 rounded hover:bg-slate-100 font-bold text-slate-700">-</button>
-            <span id="img-tb-scale-val" class="min-w-[44px] text-center font-mono text-[11px] text-slate-600">100%</span>
-            <button id="img-tb-scale-up" title="放大圖片" class="w-6 h-6 rounded hover:bg-slate-100 font-bold text-slate-700">+</button>
-          </div>
-          <div class="hidden sm:flex items-center gap-1.5 border-l border-slate-200 pl-2">
-            <span class="text-[10px] text-slate-500">透明度</span>
-            <input id="img-tb-opacity" type="range" min="15" max="100" value="100" class="w-16 accent-sky-600 cursor-pointer" title="調整情境圖片透明度" />
-          </div>
-          <button id="img-tb-lock" title="鎖定圖片位置（鎖定後不會誤觸移動，不影響配線與平移畫布）" class="p-1.5 rounded-lg hover:bg-sky-50 text-sky-700 border-l border-slate-200 flex items-center gap-1 transition">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-            </svg>
-            <span class="hidden sm:inline">鎖定底圖</span>
-          </button>
-          <button id="img-tb-delete" title="移除情境圖片" class="p-1.5 rounded-lg hover:bg-rose-100 text-rose-600 transition">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-          </button>
-        </div>
-
-        <!-- 端子名稱懸停提示氣泡 -->
-        <div id="pin-tooltip" class="hidden fixed z-40 pointer-events-none px-2 py-1 rounded-md bg-slate-900/90 text-white text-[11px] font-medium shadow-md whitespace-nowrap"></div>
-
-        <!-- 空白沙盒歡迎浮水印（畫布沒有元件時顯示） -->
-        <div id="empty-hint" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none z-0">
-          <div class="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center mb-3 text-slate-400">
-            <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+      <!-- 空白沙盒操作提示浮水印 -->
+      <div id="empty-hint" class="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-10 p-6">
+        <div class="max-w-md text-center bg-white/85 backdrop-blur-xs border border-slate-200/90 rounded-2xl p-6 shadow-sm">
+          <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3 border border-blue-100">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
             </svg>
           </div>
-          <p class="text-slate-400 font-semibold text-base">室內配線沙盒工作區</p>
-          <p class="text-slate-400 text-xs mt-1">請展開左側元件庫，拖曳「無熔絲開關 (NFB)」與開關、負載、配電管至畫布開始接線</p>
+          <h2 class="text-base font-bold text-slate-800 mb-1.5">開始你的室內配線實驗</h2>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            從左側展開「<strong>元件庫</strong>」拖曳或點擊加入元件，點擊螺絲端子即可自動直角接線；或直接從左側下方挑選「<strong>任務闖關情境題目</strong>」進行互動挑戰！
+          </p>
+        </div>
+      </div>
+
+      <!-- 浮動元件變形工具列（選取元件或配電管時出現） -->
+      <div id="comp-toolbar" class="hidden absolute z-40 flex items-center gap-1 bg-slate-900/95 text-white px-2.5 py-1.5 rounded-xl shadow-lg border border-slate-700 backdrop-blur-xs text-xs">
+        <span id="toolbar-comp-name" class="font-bold text-sky-300 px-1.5 max-w-[120px] truncate">元件</span>
+        <span class="h-4 w-px bg-slate-700"></span>
+        <button id="tb-rotate" type="button" class="px-2 py-1 rounded-lg hover:bg-slate-700 transition flex items-center gap-1" title="旋轉元件">
+          <span>↻</span><span id="tb-rotate-label">旋轉</span>
+        </button>
+        <button id="tb-flip" type="button" class="px-2 py-1 rounded-lg hover:bg-slate-700 transition" title="水平翻轉">⇄ 翻轉</button>
+        <div id="tb-scale-group" class="flex items-center gap-0.5 bg-slate-800 rounded-lg px-1 py-0.5">
+          <button id="tb-scale-down" type="button" class="w-5 h-5 rounded hover:bg-slate-700 font-bold" title="縮小 / 縮短">−</button>
+          <span id="tb-scale-val" class="px-1 font-mono text-[11px] min-w-[40px] text-center">100%</span>
+          <button id="tb-scale-up" type="button" class="w-5 h-5 rounded hover:bg-slate-700 font-bold" title="放大 / 伸長">+</button>
+        </div>
+        <button id="tb-ungroup" type="button" class="hidden px-2 py-1 rounded-lg bg-amber-600/80 hover:bg-amber-600 transition font-semibold" title="從配電管群組中分離">分離</button>
+        <button id="tb-delete" type="button" class="px-2 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-600 transition font-semibold" title="刪除元件 (Delete)">刪除</button>
+      </div>
+
+      <!-- 浮動情境圖片控制工具列（選取底圖時出現） -->
+      <div id="img-toolbar" class="hidden absolute z-40 flex items-center gap-1.5 bg-sky-950/95 text-white px-2.5 py-1.5 rounded-xl shadow-lg border border-sky-700 backdrop-blur-xs text-xs">
+        <span id="img-tb-name" class="font-bold text-sky-200 px-1 max-w-[110px] truncate">情境底圖</span>
+        <span class="h-4 w-px bg-sky-800"></span>
+        <div class="flex items-center gap-0.5 bg-sky-900 rounded-lg px-1 py-0.5">
+          <button id="img-tb-scale-down" type="button" class="w-5 h-5 rounded hover:bg-sky-800 font-bold" title="縮小圖片">−</button>
+          <span id="img-tb-scale-val" class="px-1 font-mono text-[11px] min-w-[38px] text-center">100%</span>
+          <button id="img-tb-scale-up" type="button" class="w-5 h-5 rounded hover:bg-sky-800 font-bold" title="放大圖片">+</button>
+        </div>
+        <label class="flex items-center gap-1 text-[11px] text-sky-200 px-1" title="調整底圖透明度">
+          <span>透明</span>
+          <input id="img-tb-opacity" type="range" min="15" max="100" value="100" class="w-14 accent-sky-400 cursor-pointer" />
+        </label>
+        <button id="img-tb-lock" type="button" class="px-2 py-1 rounded-lg bg-sky-800 hover:bg-sky-700 transition font-semibold">
+          <span>鎖定底圖</span>
+        </button>
+        <button id="img-tb-delete" type="button" class="px-2 py-1 rounded-lg bg-rose-600/85 hover:bg-rose-600 transition font-semibold">移除</button>
+      </div>
+
+      <!-- 左下角：任務闖關資訊面板 (Quest HUD) -->
+      <div id="quest-hud" class="hidden absolute left-3 bottom-3 z-40 w-[320px] sm:w-[356px] max-w-[calc(100%-24px)] bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-indigo-200 overflow-hidden">
+        <div class="bg-gradient-to-r from-indigo-600 to-blue-600 px-3.5 py-2.5 text-white flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div id="quest-hud-tier" class="text-[10px] font-semibold text-indigo-100 truncate">第一層：基礎照明控制</div>
+            <div id="quest-hud-title" class="text-sm font-bold truncate">情境 1：教室燈光控制</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="quest-hud-status" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">挑戰中</span>
+            <button id="quest-hud-toggle" type="button" title="展開/收合任務面板" class="p-1 rounded-lg hover:bg-white/15 transition">
+              <svg id="quest-hud-toggle-icon" class="w-4 h-4 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+            <button id="quest-hud-close" type="button" title="關閉任務面板" class="p-1 rounded-lg hover:bg-white/15 transition">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
 
-        <!-- 左下角任務闖關情境資訊面板（點選左側題目時顯示，支援收合不遮擋畫布） -->
-        <div id="quest-hud" class="hidden absolute bottom-4 left-4 z-30 w-[330px] max-w-[calc(100vw-280px)] bg-white/95 backdrop-blur border border-indigo-200 shadow-xl rounded-2xl overflow-hidden transition-all">
-          <!-- 面板頂部標題列 -->
-          <div class="px-3.5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 text-white flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div id="quest-hud-tier" class="text-[10px] font-semibold text-indigo-100 truncate">第一層：基礎照明控制</div>
-              <div id="quest-hud-title" class="text-xs font-bold truncate">情境 1：教室燈光控制</div>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <span id="quest-hud-status" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">挑戰中</span>
-              <button id="quest-hud-toggle" title="收合 / 展開任務說明" class="p-1 rounded-lg hover:bg-white/20 transition text-white">
-                <svg id="quest-hud-toggle-icon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-              <button id="quest-hud-close" title="關閉任務面板" class="p-1 rounded-lg hover:bg-white/20 transition text-white">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
+        <div id="quest-hud-body" class="p-3.5 space-y-2.5 max-h-[55vh] overflow-y-auto custom-scroll">
+          <p id="quest-hud-desc" class="text-xs text-slate-700 leading-relaxed bg-slate-50 p-2.5 rounded-xl border border-slate-200"></p>
+          <ul id="quest-hud-specs" class="hidden text-[11px] text-slate-700 space-y-1 bg-indigo-50/60 p-2.5 rounded-xl border border-indigo-100"></ul>
+
+          <div>
+            <div class="text-[10px] font-bold text-slate-500 mb-1.5">📦 所需元件檢核：</div>
+            <div id="quest-hud-reqs" class="flex flex-wrap gap-1.5"></div>
           </div>
 
-          <!-- 面板可收合內容區 -->
-          <div id="quest-hud-body" class="p-3.5 space-y-2.5 text-xs">
-            <!-- 任務說明 -->
-            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
-              <div class="text-[11px] font-bold text-slate-700 mb-0.5">📋 任務說明</div>
-              <p id="quest-hud-desc" class="text-slate-600 leading-relaxed text-[11px]"></p>
-              <!-- 額外條列配線要求（如綜合住宅配線的多項條件） -->
-              <ul id="quest-hud-specs" class="hidden mt-1.5 pt-1.5 border-t border-slate-200/70 space-y-0.5 text-[11px] text-slate-700"></ul>
-            </div>
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div id="quest-hud-goal-label" class="text-[10px] font-bold text-indigo-700 mb-1">🎯 學習目標</div>
+            <ul id="quest-hud-goals" class="text-[11px] text-slate-600 space-y-0.5"></ul>
+          </div>
 
-            <!-- 所需元件即時檢核 -->
-            <div>
-              <div class="text-[11px] font-bold text-slate-700 mb-1">🔌 所需元件檢核</div>
-              <div id="quest-hud-reqs" class="flex flex-wrap gap-1.5"></div>
-            </div>
-
-            <!-- 學習目標 / 學習重點 -->
-            <div>
-              <div id="quest-hud-goal-label" class="text-[11px] font-bold text-slate-700 mb-1">🎯 學習目標</div>
-              <ul id="quest-hud-goals" class="space-y-0.5 text-[11px] text-slate-600 pl-1"></ul>
-            </div>
-
-            <!-- 快捷操作與自動批改按鈕 -->
-            <div class="pt-1.5 border-t border-slate-100 flex items-center gap-1.5">
-              <button id="quest-btn-place" title="自動在畫布擺放本題所需的未接線元件" class="flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200 active:scale-95 transition">
-                放置題目元件
-              </button>
-              <button id="quest-btn-hint" title="查看接線觀念提示" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">
-                💡 提示
-              </button>
-              <button id="quest-btn-verify" title="自動檢測目前配線是否正確過關" class="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 transition shadow-xs">
-                ✓ 送出檢測
-              </button>
-            </div>
+          <div class="flex items-center gap-1.5 pt-1">
+            <button id="quest-btn-place" type="button"
+              class="flex-1 px-2.5 py-2 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 active:scale-95 transition">
+              放置題目元件
+            </button>
+            <button id="quest-btn-hint" type="button"
+              class="px-2.5 py-2 rounded-xl text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">
+              💡 提示
+            </button>
+            <button id="quest-btn-verify" type="button"
+              class="flex-1 px-2.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition shadow-sm">
+              ✓ 送出檢測
+            </button>
           </div>
         </div>
+      </div>
 
-        <!-- 右下角畫布縮放與視角控制列 (Zoom In / Zoom Out / Reset / Fit) -->
-        <div id="zoom-controls" class="absolute bottom-4 right-4 z-30 flex items-center gap-1 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-xl p-1.5 text-slate-700">
-          <button id="btn-zoom-out" title="縮小畫布 (Zoom Out / 滾輪向下)" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 active:scale-95 transition text-slate-700">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7" />
-            </svg>
-          </button>
-          <button id="btn-zoom-reset" title="點擊重設為 100% 原始比例" class="min-w-[54px] h-8 px-2 rounded-lg text-xs font-mono font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">
-            100%
-          </button>
-          <button id="btn-zoom-in" title="放大畫布 (Zoom In / 滾輪向上)" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 active:scale-95 transition text-slate-700">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
-            </svg>
-          </button>
-          <div class="w-px h-5 bg-slate-200 mx-0.5"></div>
-          <button id="btn-zoom-fit" title="自動縮放並置中所有元件" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 active:scale-95 transition text-slate-600">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-            </svg>
-          </button>
-        </div>
+      <!-- 右下角：畫布縮放與視角控制列 -->
+      <div id="zoom-controls" class="absolute right-3 bottom-3 z-40 flex items-center gap-1 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-xl p-1 shadow-md text-xs">
+        <button id="btn-zoom-out" type="button" title="縮小畫布 (Ctrl -)" class="w-7 h-7 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-center">−</button>
+        <button id="btn-zoom-reset" type="button" title="重設為 100% (Ctrl 0)" class="px-2 h-7 rounded-lg hover:bg-slate-100 font-mono font-bold text-slate-700 min-w-[50px]">100%</button>
+        <button id="btn-zoom-in" type="button" title="放大畫布 (Ctrl +)" class="w-7 h-7 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-center">+</button>
+        <span class="h-4 w-px bg-slate-200 mx-0.5"></span>
+        <button id="btn-zoom-fit" type="button" title="自動縮放置中所有元件" class="px-2 h-7 rounded-lg hover:bg-blue-50 text-blue-600 font-semibold">置中</button>
       </div>
     </main>
   </div>
 
-  <!-- ======================================================================
-       自訂對話框（取代 alert / confirm，支援刪除導線防呆與短路保護說明）
-       ====================================================================== -->
-  <div id="custom-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden transform transition-all">
-      <div id="modal-header" class="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
-        <div id="modal-icon" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"></div>
-        <div>
-          <h3 id="modal-title" class="text-base font-bold text-slate-800">確認視窗</h3>
-          <p id="modal-subtitle" class="text-xs text-slate-500">系統提示</p>
+  <!-- 端子懸停提示氣泡 -->
+  <div id="pin-tooltip" class="hidden fixed z-50 pointer-events-none bg-slate-900/95 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg shadow-lg border border-slate-700 whitespace-nowrap"></div>
+
+  <!-- 自訂系統對話框 (取代瀏覽器 alert/confirm) -->
+  <div id="custom-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="p-4 sm:p-5 flex items-start gap-3 border-b border-slate-100">
+        <div id="modal-icon" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-blue-100 text-blue-600"></div>
+        <div class="min-w-0">
+          <h3 id="modal-title" class="text-base font-bold text-slate-800 leading-snug">確認視窗</h3>
+          <p id="modal-subtitle" class="text-xs text-slate-500 mt-0.5">系統提示</p>
         </div>
       </div>
-      <div id="modal-body" class="px-5 py-4 text-sm text-slate-600 leading-relaxed"></div>
-      <div id="modal-footer" class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
-        <button id="modal-btn-cancel" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 transition">取消</button>
-        <button id="modal-btn-confirm" class="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition shadow-sm">確定</button>
+      <div id="modal-body" class="p-4 sm:p-5 text-sm text-slate-700 leading-relaxed max-h-[60vh] overflow-y-auto custom-scroll"></div>
+      <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button id="modal-btn-cancel" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition">取消</button>
+        <button id="modal-btn-confirm" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition shadow-sm">確定</button>
       </div>
     </div>
   </div>
 
-  <!-- ======================================================================
-       核心應用程式邏輯 (JavaScript)
-       ====================================================================== -->
   <script>
     /**
      * =========================================================================
-     * 1. 音效合成器 (Web Audio API)
-     *    不依賴外部音檔，即時產生開關切換聲、送電提示音與 NFB 短路跳脫警報聲
+     * 1. Web Audio API 擬真音效合成引擎 (無需外部音檔)
      * =========================================================================
      */
     const SoundFX = (() => {
@@ -580,81 +491,89 @@
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           if (AudioCtx) ctx = new AudioCtx();
         }
-        if (ctx && ctx.state === 'suspended') ctx.resume();
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
         return ctx;
       }
 
       return {
-        // 開關喀噠聲
         click() {
           try {
-            const c = getCtx(); if (!c) return;
+            const c = getCtx();
+            if (!c) return;
             const osc = c.createOscillator();
             const gain = c.createGain();
             osc.type = 'triangle';
-            osc.frequency.setValueAtTime(520, c.currentTime);
-            osc.frequency.exponentialRampToValueAtTime(140, c.currentTime + 0.045);
-            gain.gain.setValueAtTime(0.18, c.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.05);
-            osc.connect(gain); gain.connect(c.destination);
-            osc.start(); osc.stop(c.currentTime + 0.055);
+            osc.frequency.setValueAtTime(680, c.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(240, c.currentTime + 0.045);
+            gain.gain.setValueAtTime(0.08, c.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.045);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start();
+            osc.stop(c.currentTime + 0.05);
           } catch (e) {}
         },
-        // 送電提示音
         powerOn() {
           try {
-            const c = getCtx(); if (!c) return;
-            const osc = c.createOscillator();
-            const gain = c.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(440, c.currentTime);
-            osc.frequency.setValueAtTime(660, c.currentTime + 0.08);
-            gain.gain.setValueAtTime(0.12, c.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.22);
-            osc.connect(gain); gain.connect(c.destination);
-            osc.start(); osc.stop(c.currentTime + 0.23);
+            const c = getCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            [523.25, 659.25, 783.99].forEach((freq, i) => {
+              const osc = c.createOscillator();
+              const gain = c.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(freq, now + i * 0.06);
+              gain.gain.setValueAtTime(0.08, now + i * 0.06);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.16);
+              osc.connect(gain);
+              gain.connect(c.destination);
+              osc.start(now + i * 0.06);
+              osc.stop(now + i * 0.06 + 0.17);
+            });
           } catch (e) {}
         },
-        // 短路 NFB 跳脫聲
         trip() {
           try {
-            const c = getCtx(); if (!c) return;
-            const osc1 = c.createOscillator();
-            const gain1 = c.createGain();
-            osc1.type = 'sawtooth';
-            osc1.frequency.setValueAtTime(220, c.currentTime);
-            osc1.frequency.exponentialRampToValueAtTime(55, c.currentTime + 0.25);
-            gain1.gain.setValueAtTime(0.28, c.currentTime);
-            gain1.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.28);
-            osc1.connect(gain1); gain1.connect(c.destination);
-            osc1.start(); osc1.stop(c.currentTime + 0.3);
+            const c = getCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            [220, 150].forEach((freq, i) => {
+              const osc = c.createOscillator();
+              const gain = c.createGain();
+              osc.type = 'sawtooth';
+              osc.frequency.setValueAtTime(freq, now + i * 0.12);
+              gain.gain.setValueAtTime(0.11, now + i * 0.12);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.14);
+              osc.connect(gain);
+              gain.connect(c.destination);
+              osc.start(now + i * 0.12);
+              osc.stop(now + i * 0.12 + 0.15);
+            });
           } catch (e) {}
         },
-        // 門鈴叮咚響鈴聲
         doorbell() {
           try {
-            const c = getCtx(); if (!c) return;
+            const c = getCtx();
+            if (!c) return;
             const now = c.currentTime;
-            // 第一音：Ding (E5 = 659Hz)
-            const osc1 = c.createOscillator();
-            const g1 = c.createGain();
-            osc1.type = 'sine';
-            osc1.frequency.setValueAtTime(659.25, now);
-            g1.gain.setValueAtTime(0.22, now);
-            g1.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-            osc1.connect(g1); g1.connect(c.destination);
-            osc1.start(now); osc1.stop(now + 0.44);
-
-            // 第二音：Dong (C5 = 523Hz)
-            const osc2 = c.createOscillator();
-            const g2 = c.createGain();
-            osc2.type = 'sine';
-            osc2.frequency.setValueAtTime(523.25, now + 0.26);
-            g2.gain.setValueAtTime(0.0001, now);
-            g2.gain.setValueAtTime(0.22, now + 0.26);
-            g2.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
-            osc2.connect(g2); g2.connect(c.destination);
-            osc2.start(now + 0.26); osc2.stop(now + 0.8);
+            // 經典「叮—咚」雙音門鈴
+            [
+              { freq: 880, start: 0, dur: 0.32 },
+              { freq: 659.25, start: 0.24, dur: 0.55 }
+            ].forEach(note => {
+              const osc = c.createOscillator();
+              const gain = c.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(note.freq, now + note.start);
+              gain.gain.setValueAtTime(0.14, now + note.start);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + note.start + note.dur);
+              osc.connect(gain);
+              gain.connect(c.destination);
+              osc.start(now + note.start);
+              osc.stop(now + note.start + note.dur + 0.02);
+            });
           } catch (e) {}
         }
       };
@@ -662,34 +581,39 @@
 
     /**
      * =========================================================================
-     * 2. 導線顏色定義與元件庫規格定義
-     *    若需擴充新元件，只需於 COMPONENT_DEFS 新增設定與 SVG 渲染函式即可
+     * 2. 導線顏色規範與元件分類／闖關題庫定義
      * =========================================================================
      */
     const WIRE_STYLES = {
       live_red: {
         name: '火線 (紅)',
         stroke: '#DC2626',
-        outerStroke: '#991B1B',
+        outerStroke: '#7F1D1D',
         badgeClass: 'bg-red-50 text-red-700 border-red-200'
       },
       neutral_white: {
         name: '中性線 (白)',
         stroke: '#FFFFFF',
-        outerStroke: '#475569', // 深色外框，確保淺白畫布清晰可見
+        outerStroke: '#64748B',
         badgeClass: 'bg-slate-100 text-slate-700 border-slate-300'
       },
       control_yellow: {
         name: '控制線 (黃)',
-        stroke: '#EAB308',
+        stroke: '#FACC15',
         outerStroke: '#A16207',
-        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200'
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-300'
       },
       control_green: {
-        name: '控制線 (綠)',
+        name: '綠線 (聯絡/接地)',
         stroke: '#16A34A',
-        outerStroke: '#166534',
+        outerStroke: '#14532D',
         badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      },
+      control_blue: {
+        name: '藍線 (直流/輔助)',
+        stroke: '#0284C7',
+        outerStroke: '#0C4A6E',
+        badgeClass: 'bg-sky-50 text-sky-700 border-sky-200'
       }
     };
 
@@ -698,7 +622,7 @@
       {
         id: 'protection',
         title: '保護與控制裝置',
-        items: ['nfb', 'mc', 'relay']
+        items: ['nfb', 'mc', 'relay', 'dc12v']
       },
       {
         id: 'switches',
@@ -708,7 +632,7 @@
       {
         id: 'loads',
         title: '負載與插座',
-        items: ['bulb', 'fluorescent', 'fan', 'tv', 'outlet', 'bell']
+        items: ['bulb', 'fluorescent', 'fan', 'tv', 'outlet', 'bell', 'emergency_light']
       },
       {
         id: 'conduits',
@@ -898,63 +822,161 @@
             hint: '將 MC 的常開輔助接點 <code>3-4</code> 與按鈕開關 <code>1-2</code> <strong>並聯</strong>後串接至線圈 <code>A1</code>（<code>A2</code> 接中性線 N），主接點 <code>2-1</code> 則控制電風扇電源，放開按鈕後即可持續自保運轉！'
           }
         ]
+      },
+      {
+        id: 'tier_5_multicontrol',
+        title: '第五層：進階住宅多控配線',
+        badge: '進階 ★★★',
+        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        defaultOpen: true,
+        quests: [
+          {
+            id: 's7_staircase_3loc',
+            code: '情境 7',
+            title: '透天厝樓梯間照明（三地控制）',
+            desc: '透天厝的 1 樓、2 樓、3 樓樓梯間共用一盞照明燈，方便家人在任何一個樓層都能開燈或關燈。',
+            specs: [
+              '1 樓、2 樓、3 樓任一開關皆可獨立開關燈',
+              '三路開關置於兩端，四路開關串接於中間樓層'
+            ],
+            goalLabel: '學習重點',
+            goals: [
+              '結合 2 個三路開關與 1 個四路開關',
+              '理解多點控制的線路串接方式'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '三路開關 ×2', types: ['sw3'], count: 2 },
+              { label: '四路開關 ×1', types: ['sw4'], count: 1 },
+              { label: '燈具 ×1', types: ['bulb', 'fluorescent'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 48, y: 80 },
+              { type: 'sw3', x: 192, y: 256 },
+              { type: 'sw4', x: 368, y: 256 },
+              { type: 'sw3', x: 544, y: 256 },
+              { type: 'bulb', x: 384, y: 64 }
+            ],
+            hint: '三地控制接法口訣（<strong>3 → 4 → 3</strong>）：<br>1. NFB <strong>火線 (L)</strong> 接 1 樓三路開關的共同端 <code>0</code>。<br>2. 1 樓三路開關的 <code>1</code>、<code>3</code> 端，接到 2 樓四路開關的上方 <code>1</code>、<code>3</code> 端。<br>3. 2 樓四路開關的下方 <code>2</code>、<code>4</code> 端，接到 3 樓三路開關的 <code>1</code>、<code>3</code> 端。<br>4. 3 樓三路開關的共同端 <code>0</code> 接往燈具，燈具另一端以<strong>中性線 (N)</strong> 接回 NFB！'
+          },
+          {
+            id: 's8_livingroom_3way_outlet',
+            code: '情境 8',
+            title: '客廳雙切燈光＋常時供電電視牆',
+            desc: '客廳主燈可以從「大門口」與「臥室門口」兩處控制；同時電視旁設有一個插座，必須保持隨時有電（不能因為關客廳燈而導致電視斷電）。',
+            specs: [
+              '大門口與臥室門口皆可獨立切換客廳主燈',
+              '電視牆 110V 插座必須常時有電且 L/N 極性正確',
+              '不可將插座誤接在三路開關後方受控線路'
+            ],
+            goalLabel: '學習重點',
+            goals: [
+              '在雙切迴路中正確區分「火線源頭」與「受控線路」',
+              '避免將插座誤接在開關後方導致斷電'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '三路開關 ×2', types: ['sw3'], count: 2 },
+              { label: '燈具 ×1', types: ['bulb', 'fluorescent'], count: 1 },
+              { label: '110V 插座 ×1', types: ['outlet'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 48, y: 80 },
+              { type: 'sw3', x: 208, y: 256 },
+              { type: 'sw3', x: 400, y: 256 },
+              { type: 'fluorescent', x: 256, y: 64 },
+              { type: 'outlet', x: 576, y: 240 }
+            ],
+            hint: '請將<strong>電源並聯分成兩路</strong>：<br>1. <strong>常時供電支路</strong>：直接從 NFB 的火線源頭 <code>L</code> 與中性線 <code>N</code> 並聯接到電視牆 110V 插座（右側短孔接 <code>L</code>、左側長孔接 <code>N</code>），絕不經過開關。<br>2. <strong>客廳雙切照明支路</strong>：火線源頭 <code>L</code> 接第一顆三路開關 <code>0</code> 端 → 兩顆開關 <code>1-1</code> 與 <code>3-3</code> 互連 → 第二顆 <code>0</code> 端接客廳燈具 → 燈具另一端接回中性線 <code>N</code>！'
+          }
+        ]
+      },
+      {
+        id: 'tier_6_safety',
+        title: '第六層：智慧防災與備用電源',
+        badge: '防災 ★★★',
+        badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+        defaultOpen: true,
+        quests: [
+          {
+            id: 's9_emergency_auto_light',
+            code: '情境 9',
+            title: '走廊緊急照明燈（斷電自動切換）',
+            desc: '平常市電正常供電時，緊急照明燈保持熄滅（處於充電待機狀態）；一旦發生跳電（NFB 斷開）時，緊急照明燈要立刻自動亮起。',
+            specs: [
+              '市電正常（NFB ON）時，電驛吸合斷開備用燈迴路，緊急照明燈熄滅',
+              '發生跳電（NFB OFF）時，電驛釋放導通 NC 接點，DC 12V 自動點亮緊急照明燈',
+              'AC 110V 與 DC 12V 迴路須透過電驛完全隔離，不可混接'
+            ],
+            goalLabel: '學習重點',
+            goals: [
+              '認識電驛（Relay）的常閉接點（NC）特性',
+              '體驗基礎的自動化與安全防災邏輯',
+              '理解市電偵測與 DC 備用電源隔離切換原理'
+            ],
+            requirements: [
+              { label: 'NFB 110V ×1', types: ['nfb'], count: 1 },
+              { label: '電驛 Relay ×1', types: ['relay'], count: 1 },
+              { label: '備用電源 DC 12V ×1', types: ['dc12v'], count: 1 },
+              { label: '緊急照明指示燈 ×1', types: ['emergency_light'], count: 1 }
+            ],
+            presetParts: [
+              { type: 'nfb', x: 64, y: 80 },
+              { type: 'relay', x: 256, y: 112 },
+              { type: 'dc12v', x: 64, y: 272 },
+              { type: 'emergency_light', x: 464, y: 192 }
+            ],
+            hint: '請建立<strong>兩組完全隔離的迴路</strong>：<br>1. <strong>市電偵測與充電迴路 (AC 110V)</strong>：將 NFB 的 <code>L</code> 與 <code>N</code> 接到電驛 (Relay) 的線圈端 <code>2</code>、<code>7</code>（亦可並聯至備用電源上方的 <code>AC L</code>、<code>AC N</code> 進行市電充電待機）。<br>2. <strong>備用照明迴路 (DC 12V)</strong>：將備用電源 <code>+</code> 接至電驛 <code>COM</code>，電驛 <code>NC (常閉接點)</code> 接至緊急照明指示燈 <code>+</code> 端，燈具 <code>-</code> 端接回備用電源 <code>-</code>！<br>⚡ <strong>互動測試</strong>：送電後點擊畫布上的 <strong>NFB 撥桿</strong>切至 OFF，即可觀察市電斷電瞬間備用電源供電並點亮緊急照明指示燈！'
+          }
+        ]
       }
     ];
 
+    // 展平所有闖關情境清單，方便查詢與進度統計
     const ALL_SCENARIO_QUESTS = SCENARIO_TIERS.flatMap(tier =>
       tier.quests.map(q => ({ ...q, tierId: tier.id, tierTitle: tier.title }))
     );
 
-    /**
-     * 所有元件的幾何尺寸、端子座標 (本地座標系)、預設狀態與擬真 SVG 繪製函式
-     */
+    // 所有電機元件與配電管規格定義
     const COMPONENT_DEFS = {
-      /* ---------------- 1. 110V 無熔絲開關 (NFB) ---------------- */
+      /* ---------------- 1. 無熔絲開關 (NFB 110V 電源總開關) ---------------- */
       nfb: {
-        name: '110V 無熔絲開關 (NFB)',
-        shortName: 'NFB 110V',
+        name: '無熔絲開關 (NFB 110V)',
+        shortName: '110V NFB',
         category: 'protection',
         width: 96,
-        height: 126,
+        height: 120,
         pins: [
-          { id: 'L', label: 'L 火線輸出 (110V)', x: 28, y: 116 },
-          { id: 'N', label: 'N 中性線輸出 (0V)', x: 68, y: 116 }
+          { id: 'L', label: 'L 火線輸出 (AC 110V)', x: 28, y: 110 },
+          { id: 'N', label: 'N 中性線輸出 (AC 0V)', x: 68, y: 110 }
         ],
         defaultState: () => ({ isOn: true, isTripped: false }),
         renderSVG(state) {
           const isOn = state.isOn && !state.isTripped;
-          const leverY = state.isTripped ? 58 : (isOn ? 46 : 69);
+          const handleY = state.isTripped ? 50 : (isOn ? 38 : 62);
           const statusColor = state.isTripped ? '#F59E0B' : (isOn ? '#EF4444' : '#22C55E');
-          const statusText = state.isTripped ? 'TRIP' : (isOn ? 'ON' : 'OFF');
+          const statusText = state.isTripped ? 'TRIP 跳脫' : (isOn ? 'ON 送電' : 'OFF 斷電');
           return `
-            <svg viewBox="0 0 96 126" class="w-full h-full overflow-visible">
-              <defs>
-                <linearGradient id="nfbBody" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#334155"/>
-                  <stop offset="100%" stop-color="#0F172A"/>
-                </linearGradient>
-              </defs>
-              <!-- 外殼陰影與主體 -->
-              <rect x="6" y="6" width="84" height="114" rx="7" fill="url(#nfbBody)" stroke="#475569" stroke-width="2"/>
-              <rect x="11" y="11" width="74" height="104" rx="4" fill="#1E293B" stroke="#334155" stroke-width="1"/>
-              <!-- 頂部電源輸入標示 -->
-              <rect x="16" y="14" width="64" height="16" rx="2" fill="#0F172A"/>
-              <text x="48" y="25" text-anchor="middle" fill="#94A3B8" font-size="8.5" font-weight="700">AC 110V 2P 20A</text>
-              <!-- 銘牌與跳脫指示窗 -->
-              <rect x="20" y="34" width="56" height="50" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1"/>
-              <rect x="58" y="38" width="14" height="8" rx="1.5" fill="${statusColor}"/>
-              <text x="25" y="45" fill="#E2E8F0" font-size="8" font-weight="700">NFB</text>
-              <text x="48" y="81" text-anchor="middle" fill="${statusColor}" font-size="8.5" font-weight="700">${statusText}</text>
-              <!-- 可點擊切換的斷路器撥桿 -->
+            <svg viewBox="0 0 96 120" class="w-full h-full overflow-visible">
+              <!-- 外殼主體 -->
+              <rect x="6" y="6" width="84" height="106" rx="7" fill="#1E293B" stroke="#475569" stroke-width="1.8"/>
+              <rect x="11" y="11" width="74" height="96" rx="4" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+              <!-- 頂部銘牌 -->
+              <rect x="15" y="15" width="66" height="15" rx="2.5" fill="#1E293B"/>
+              <text x="48" y="25.5" text-anchor="middle" fill="#F8FAFC" font-size="8.2" font-weight="700">NFB AC 110V</text>
+              <!-- 撥桿滑槽與可互動撥桿 -->
               <g data-action="toggle-nfb" class="cursor-pointer">
-                <rect x="26" y="45" width="44" height="28" rx="3" fill="transparent"/>
-                <rect x="33" y="${leverY}" width="30" height="11" rx="2.5" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.2"/>
-                <line x1="38" y1="${leverY + 5.5}" x2="58" y2="${leverY + 5.5}" stroke="#64748B" stroke-width="1.5"/>
+                <rect x="24" y="34" width="48" height="44" rx="5" fill="#1E293B" stroke="#475569" stroke-width="1.2"/>
+                <rect x="33" y="37" width="30" height="38" rx="3" fill="#020617"/>
+                <rect x="31" y="${handleY}" width="34" height="14" rx="3" fill="${statusColor}" stroke="#F8FAFC" stroke-width="1"/>
+                <line x1="36" y1="${handleY + 7}" x2="60" y2="${handleY + 7}" stroke="#FFFFFF" stroke-width="1.2" opacity="0.7"/>
               </g>
-              <!-- 底部輸出端隔板與螺絲標籤 -->
-              <line x1="48" y1="88" x2="48" y2="118" stroke="#475569" stroke-width="2"/>
-              <text x="28" y="102" text-anchor="middle" fill="#FCA5A5" font-size="9" font-weight="700">L</text>
-              <text x="68" y="102" text-anchor="middle" fill="#E2E8F0" font-size="9" font-weight="700">N</text>
+              <!-- 狀態顯示條 -->
+              <text x="48" y="88.5" text-anchor="middle" fill="${statusColor}" font-size="7.8" font-weight="700">${statusText}</text>
+              <!-- 底部 L/N 端子隔板與標號 -->
+              <line x1="48" y1="92" x2="48" y2="112" stroke="#334155" stroke-width="2"/>
+              <text x="28" y="102" text-anchor="middle" fill="#FCA5A5" font-size="8.5" font-weight="800">L</text>
+              <text x="68" y="102" text-anchor="middle" fill="#CBD5E1" font-size="8.5" font-weight="800">N</text>
             </svg>
           `;
         }
@@ -1044,6 +1066,96 @@
               <text x="22" y="94" text-anchor="middle" fill="#0F172A" font-size="7" font-weight="700">COM</text>
               <text x="50" y="94" text-anchor="middle" fill="#15803D" font-size="7" font-weight="700">NO</text>
               <text x="78" y="94" text-anchor="middle" fill="#B91C1C" font-size="7" font-weight="700">NC</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 3.5 備用電源 (DC 12V：市電充電待機，斷電自動由 +/- 供電) ---------------- */
+      dc12v: {
+        name: '備用電源 (DC 12V)',
+        shortName: '備用電源 12V',
+        category: 'protection',
+        width: 100,
+        height: 136,
+        pins: [
+          { id: 'AC_L', label: 'AC L 市電充電輸入 (110V)', x: 28, y: 12 },
+          { id: 'AC_N', label: 'AC N 市電充電輸入 (0V)', x: 72, y: 12 },
+          { id: 'P', label: '+ 備用輸出正極 (DC +12V)', x: 28, y: 124 },
+          { id: 'M', label: '- 備用輸出負極 (DC 0V)', x: 72, y: 124 }
+        ],
+        defaultState: () => ({ isOn: true, isTripped: false, charging: false, discharging: false }),
+        renderSVG(state) {
+          const isOn = state.isOn && !state.isTripped;
+          const isCharging = isOn && Boolean(state.charging);
+          const isDischarging = isOn && Boolean(state.discharging);
+
+          let statusColor = '#64748B';
+          let btnFill = '#334155';
+          let statusText = 'OFF 關閉';
+          let barColor = '#475569';
+
+          if (state.isTripped) {
+            statusColor = '#F59E0B';
+            btnFill = '#78350F';
+            statusText = 'TRIP 過載';
+            barColor = '#F59E0B';
+          } else if (isCharging) {
+            statusColor = '#22C55E';
+            btnFill = '#065F46';
+            statusText = '⚡ 充電待機';
+            barColor = '#22C55E';
+          } else if (isDischarging) {
+            statusColor = '#38BDF8';
+            btnFill = '#0369A1';
+            statusText = '🔋 斷電供電中';
+            barColor = '#38BDF8';
+          } else if (isOn) {
+            statusColor = '#22C55E';
+            btnFill = '#1E3A5F';
+            statusText = 'ON 備用待機';
+            barColor = '#22C55E';
+          }
+
+          return `
+            <svg viewBox="0 0 100 136" class="w-full h-full overflow-visible">
+              <defs>
+                <linearGradient id="dcBodyGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#1E3A5F"/>
+                  <stop offset="100%" stop-color="#0F172A"/>
+                </linearGradient>
+              </defs>
+              <!-- 頂部 AC 市電充電端子座 -->
+              <rect x="14" y="6" width="72" height="14" rx="3" fill="#334155" stroke="#475569" stroke-width="1.2"/>
+              <!-- 底部 DC 12V 備用輸出端子座 -->
+              <rect x="14" y="116" width="72" height="14" rx="3" fill="#334155" stroke="#475569" stroke-width="1.2"/>
+              <!-- 電池主體外殼 -->
+              <rect x="6" y="18" width="88" height="100" rx="7" fill="url(#dcBodyGrad)" stroke="${isDischarging ? '#38BDF8' : (isCharging ? '#22C55E' : '#475569')}" stroke-width="1.8"/>
+              <rect x="11" y="23" width="78" height="90" rx="4" fill="#0F172A" stroke="#1E293B" stroke-width="1"/>
+              <!-- 頂部市電充電端標示 -->
+              <line x1="50" y1="23" x2="50" y2="36" stroke="#334155" stroke-width="1.5"/>
+              <text x="28" y="33" text-anchor="middle" fill="${isCharging ? '#FDE047' : '#FCA5A5'}" font-size="7.5" font-weight="700">AC L</text>
+              <text x="72" y="33" text-anchor="middle" fill="#CBD5E1" font-size="7.5" font-weight="700">AC N</text>
+              <!-- 規格標題 -->
+              <rect x="15" y="37" width="70" height="14" rx="2.5" fill="#1E293B"/>
+              <text x="50" y="46.5" text-anchor="middle" fill="#7DD3FC" font-size="7.8" font-weight="700">DC 12V 備用電源</text>
+              <!-- 電量格與充放電指示窗 -->
+              <rect x="16" y="54" width="68" height="22" rx="3.5" fill="#1E293B" stroke="#334155" stroke-width="1"/>
+              <rect x="21" y="59" width="32" height="12" rx="2" fill="#0F172A" stroke="#64748B" stroke-width="1.1"/>
+              <rect x="53" y="62" width="3" height="6" rx="1" fill="#64748B"/>
+              <rect x="23.5" y="61.2" width="6" height="7.6" rx="0.8" fill="${barColor}"/>
+              <rect x="31.5" y="61.2" width="6" height="7.6" rx="0.8" fill="${barColor}"/>
+              <rect x="39.5" y="61.2" width="6" height="7.6" rx="0.8" fill="${isCharging || isDischarging || isOn ? barColor : '#475569'}"/>
+              ${isCharging ? `<text x="68" y="68.5" text-anchor="middle" fill="#FDE047" font-size="10" font-weight="800">⚡</text>` : `<circle cx="70" cy="65" r="4" fill="${statusColor}"/>`}
+              <!-- 可點擊切換的 DC 電源開關與復歸鍵 -->
+              <g data-action="toggle-dc12v" class="cursor-pointer">
+                <rect x="16" y="79" width="68" height="19" rx="4" fill="${btnFill}" stroke="${statusColor}" stroke-width="1.2"/>
+                <text x="50" y="91.5" text-anchor="middle" fill="#F8FAFC" font-size="7.8" font-weight="700">${statusText}</text>
+              </g>
+              <!-- 底部正負極端子隔板與輸出標示 -->
+              <line x1="50" y1="100" x2="50" y2="114" stroke="#334155" stroke-width="1.5"/>
+              <text x="28" y="110.5" text-anchor="middle" fill="${isDischarging ? '#FCA5A5' : '#F87171'}" font-size="10" font-weight="800">+12V</text>
+              <text x="72" y="110.5" text-anchor="middle" fill="#CBD5E1" font-size="10" font-weight="800">-0V</text>
             </svg>
           `;
         }
@@ -1448,6 +1560,57 @@
         }
       },
 
+      /* ---------------- 12.6 緊急照明指示燈 (Emergency Exit & Light) ---------------- */
+      emergency_light: {
+        name: '緊急照明指示燈',
+        shortName: '緊急照明指示燈',
+        category: 'loads',
+        width: 128,
+        height: 104,
+        pins: [
+          { id: '1', label: '1 電源端 (+ / 輸入A)', x: 36, y: 94 },
+          { id: '2', label: '2 電源端 (- / 輸入B)', x: 92, y: 94 }
+        ],
+        defaultState: () => ({ powered: false, source: null }),
+        renderSVG(state) {
+          const on = state.powered;
+          const isDc = state.source === 'DC12V';
+          const statusLabel = on
+            ? (isDc ? '🔋 DC12V 備用照明' : '🚨 緊急照明亮燈')
+            : '緊急照明指示燈';
+          return `
+            <svg viewBox="0 0 128 104" class="w-full h-full overflow-visible ${on ? 'glow-emerald' : ''}">
+              <!-- 頂部雙頭 LED 緊急探照燈 -->
+              <rect x="20" y="20" width="8" height="9" rx="1.5" fill="#475569"/>
+              <rect x="100" y="20" width="8" height="9" rx="1.5" fill="#475569"/>
+              <ellipse cx="24" cy="17" rx="11" ry="7" fill="${on ? '#FEF9C3' : '#CBD5E1'}" stroke="${on ? '#EAB308' : '#475569'}" stroke-width="1.6"/>
+              <ellipse cx="104" cy="17" rx="11" ry="7" fill="${on ? '#FEF9C3' : '#CBD5E1'}" stroke="${on ? '#EAB308' : '#475569'}" stroke-width="1.6"/>
+              ${on ? `
+                <!-- 探照燈發光光束 -->
+                <path d="M13 13 L4 4 M24 9 L24 2 M35 13 L43 5" stroke="#FDE047" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="M93 13 L85 5 M104 9 L104 2 M115 13 L124 4" stroke="#FDE047" stroke-width="1.6" stroke-linecap="round"/>
+              ` : ''}
+              <!-- 指示燈白色金屬外框 -->
+              <rect x="10" y="27" width="108" height="60" rx="6" fill="#F8FAFC" stroke="#475569" stroke-width="1.8"/>
+              <!-- 綠色逃生指示發光面板 -->
+              <rect x="15" y="32" width="98" height="40" rx="3.5" fill="${on ? '#16A34A' : '#1E3A2F'}" stroke="${on ? '#86EFAC' : '#334155'}" stroke-width="1.4"/>
+              <!-- 緊急出口逃生小綠人圖示 -->
+              <rect x="21" y="37" width="18" height="30" rx="1.5" fill="${on ? '#FFFFFF' : '#64748B'}" opacity="${on ? '0.95' : '0.45'}"/>
+              <circle cx="31" cy="43" r="2.6" fill="${on ? '#16A34A' : '#1E3A2F'}"/>
+              <path d="M29 47 L33 52 L36 51 M31 48 L26 52 M31 53 L27 61 M32 54 L36 62"
+                fill="none" stroke="${on ? '#16A34A' : '#1E3A2F'}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+              <!-- 文字與方向箭頭 -->
+              <text x="74" y="48" text-anchor="middle" fill="${on ? '#FFFFFF' : '#94A3B8'}" font-size="10.5" font-weight="800" letter-spacing="1">緊急出口</text>
+              <text x="74" y="62" text-anchor="middle" fill="${on ? '#DCFCE7' : '#64748B'}" font-size="8.5" font-weight="700" letter-spacing="1.5">EXIT ➔</text>
+              <!-- 底部狀態顯示列 -->
+              <text x="64" y="82.5" text-anchor="middle" fill="${on ? '#15803D' : '#64748B'}" font-size="7.4" font-weight="700">${statusLabel}</text>
+              <text x="27" y="96" fill="#DC2626" font-size="7.5" font-weight="700">+</text>
+              <text x="101" y="96" fill="#475569" font-size="8" font-weight="700">-</text>
+            </svg>
+          `;
+        }
+      },
+
       /* ---------------- 13. 配電管：直管 (僅可調整長短，不可變粗) ---------------- */
       pipe_straight: {
         name: '配電直管 (PVC)',
@@ -1664,6 +1827,8 @@
       wiringViaPipes: [],      // 配線途中點選的配電管 ID 陣列
       liveNodes: new Set(),
       neutralNodes: new Set(),
+      dcPosNodes: new Set(),
+      dcNegNodes: new Set(),
       zoom: 1,                 // 畫布縮放比例 (0.4 ~ 2.0)
       panX: 0,                 // 畫布水平平移量 (px)
       panY: 0,                 // 畫布垂直平移量 (px)
@@ -2811,26 +2976,44 @@
     function simulateCircuit() {
       AppState.liveNodes.clear();
       AppState.neutralNodes.clear();
+      AppState.dcPosNodes.clear();
+      AppState.dcNegNodes.clear();
 
       // 若系統處於斷電狀態，將所有負載與線圈狀態歸零
       if (!AppState.powerOn) {
         for (const comp of AppState.components) {
           if (comp.state.powered !== undefined) comp.state.powered = false;
+          if (comp.state.source !== undefined) comp.state.source = null;
           if (comp.state.energized !== undefined) comp.state.energized = false;
+          if (comp.state.charging !== undefined) comp.state.charging = false;
+          if (comp.state.discharging !== undefined) comp.state.discharging = false;
         }
         renderAllComponents();
         renderWires();
         return;
       }
 
-      // 迭代求解（最多 8 次），支援電磁接觸器 (MC) 自保與電驛 (Relay) 連動
+      // 迭代求解（最多 8 次），支援電磁接觸器 (MC) 自保、電驛 (Relay) 連動與 DC 12V 備用電源市電充電／斷電自動切換
       let shortCircuitDetected = false;
+      let dcShortCircuitDetected = false;
+      let acDcMixDetected = false;
       let activeNFBs = AppState.components.filter(
         c => c.type === 'nfb' && c.state.isOn && !c.state.isTripped
       );
+      let activeDCs = AppState.components.filter(
+        c => c.type === 'dc12v' && c.state.isOn && !c.state.isTripped
+      );
+
+      // 未啟動或已跳脫的備用電源先歸零充放電狀態
+      for (const comp of AppState.components) {
+        if (comp.type === 'dc12v' && (!comp.state.isOn || comp.state.isTripped)) {
+          comp.state.charging = false;
+          comp.state.discharging = false;
+        }
+      }
 
       for (let iter = 0; iter < 8; iter++) {
-        // 1. 建立無向零電阻鄰接表 (Adjacency List)
+        // 1. 建立無向連通圖 (外部導線 + 各開關、接觸器與電驛內部導通接點)
         const adj = new Map();
         const addEdge = (u, v) => {
           if (!adj.has(u)) adj.set(u, []);
@@ -2839,12 +3022,10 @@
           adj.get(v).push(u);
         };
 
-        // 加入所有使用者連接的導線
         for (const w of AppState.wires) {
           addEdge(`${w.from.compId}:${w.from.pinId}`, `${w.to.compId}:${w.to.pinId}`);
         }
 
-        // 加入所有元件內部「已閉合」的開關與繼電器接點
         for (const c of AppState.components) {
           const cid = c.id;
           if (c.type === 'sw1' && c.state.isOn) {
@@ -2873,9 +3054,11 @@
           }
         }
 
-        // 2. 分別從所有開啟中的 NFB 火線 (L) 與中性線 (N) 執行 BFS
+        // 2. 先從所有開啟中的 NFB (L/N) 執行 BFS，計算市電 AC 110V 節點
         const liveSet = new Set();
         const neutralSet = new Set();
+        const dcPosSet = new Set();
+        const dcNegSet = new Set();
 
         const runBFS = (starts, targetSet) => {
           const queue = [...starts];
@@ -2895,52 +3078,162 @@
         runBFS(activeNFBs.map(n => `${n.id}:L`), liveSet);
         runBFS(activeNFBs.map(n => `${n.id}:N`), neutralSet);
 
-        // 3. 檢查短路：火線集合與中性線集合有交集！
+        const isEnergizedPair = (p1, p2) =>
+          (liveSet.has(p1) && neutralSet.has(p2)) ||
+          (liveSet.has(p2) && neutralSet.has(p1));
+
+        // 2.5 判斷各備用電源 (DC 12V) 狀態：
+        //     若頂部 AC L / AC N 偵測到市電 110V -> 進入「充電待機」模式（不從 +/- 供電）
+        //     一旦市電斷電（無 AC 110V 輸入） -> 立即切換為「斷電備用供電」模式（從 +/- 輸出 DC 12V）
+        let dcStateChanged = false;
+        const dischargingDCs = [];
+        for (const d of activeDCs) {
+          const hasAcMains = isEnergizedPair(`${d.id}:AC_L`, `${d.id}:AC_N`);
+          const nextCharging = hasAcMains;
+          const nextDischarging = !hasAcMains;
+          if (d.state.charging !== nextCharging || d.state.discharging !== nextDischarging) {
+            d.state.charging = nextCharging;
+            d.state.discharging = nextDischarging;
+            dcStateChanged = true;
+          }
+          if (nextDischarging) {
+            dischargingDCs.push(d);
+          }
+        }
+
+        // 僅由處於「斷電備用供電」狀態的備用電源從 +/- 極輸出 DC 12V
+        runBFS(dischargingDCs.map(d => `${d.id}:P`), dcPosSet);
+        runBFS(dischargingDCs.map(d => `${d.id}:M`), dcNegSet);
+
+        // 3. 檢查短路與交直流混接異常（即使備用電源處於充電待機，AC 亦不可直接接至 +/- 輸出端）
         for (const node of liveSet) {
           if (neutralSet.has(node)) {
             shortCircuitDetected = true;
             break;
           }
+          if (dcPosSet.has(node) || dcNegSet.has(node)) {
+            acDcMixDetected = true;
+            break;
+          }
+        }
+        if (!shortCircuitDetected && !acDcMixDetected) {
+          for (const node of neutralSet) {
+            if (dcPosSet.has(node) || dcNegSet.has(node)) {
+              acDcMixDetected = true;
+              break;
+            }
+          }
+        }
+        if (!shortCircuitDetected && !acDcMixDetected) {
+          for (const d of activeDCs) {
+            if (
+              liveSet.has(`${d.id}:P`) || liveSet.has(`${d.id}:M`) ||
+              neutralSet.has(`${d.id}:P`) || neutralSet.has(`${d.id}:M`) ||
+              dcPosSet.has(`${d.id}:AC_L`) || dcPosSet.has(`${d.id}:AC_N`) ||
+              dcNegSet.has(`${d.id}:AC_L`) || dcNegSet.has(`${d.id}:AC_N`)
+            ) {
+              acDcMixDetected = true;
+              break;
+            }
+          }
+        }
+        if (!shortCircuitDetected && !acDcMixDetected) {
+          for (const node of dcPosSet) {
+            if (dcNegSet.has(node)) {
+              dcShortCircuitDetected = true;
+              break;
+            }
+          }
         }
 
-        if (shortCircuitDetected) {
-          activeNFBs.forEach(n => {
-            n.state.isTripped = true;
-            n.state.isOn = false;
-          });
+        if (shortCircuitDetected || dcShortCircuitDetected || acDcMixDetected) {
+          if (shortCircuitDetected || acDcMixDetected) {
+            activeNFBs.forEach(n => {
+              n.state.isTripped = true;
+              n.state.isOn = false;
+            });
+          }
+          if (dcShortCircuitDetected || acDcMixDetected) {
+            activeDCs.forEach(d => {
+              d.state.isTripped = true;
+              d.state.isOn = false;
+              d.state.charging = false;
+              d.state.discharging = false;
+            });
+          }
           AppState.liveNodes.clear();
           AppState.neutralNodes.clear();
+          AppState.dcPosNodes.clear();
+          AppState.dcNegNodes.clear();
           for (const comp of AppState.components) {
             if (comp.state.powered !== undefined) comp.state.powered = false;
+            if (comp.state.source !== undefined) comp.state.source = null;
             if (comp.state.energized !== undefined) comp.state.energized = false;
+            if (comp.state.charging !== undefined) comp.state.charging = false;
+            if (comp.state.discharging !== undefined) comp.state.discharging = false;
           }
           SoundFX.trip();
           renderAllComponents();
           renderWires();
-          showModal({
-            title: '⚠️ 偵測到電路短路！NFB 已自動跳脫',
-            subtitle: '安全保護機制啟動',
-            type: 'danger',
-            showCancel: false,
-            confirmText: '我知道了，去檢查配線',
-            message: `
-              <p class="mb-2">系統偵測到 <strong>火線 (L)</strong> 與 <strong>中性線 (N)</strong> 未經過任何負載（如燈泡、電風扇或線圈）即直接相通，形成<strong>短路迴路</strong>。</p>
-              <p class="text-xs bg-rose-50 text-rose-700 p-2.5 rounded-lg border border-rose-200">
-                <strong>排查建議：</strong>請檢查是否有導線誤將火線與中性線直接相接，或是開關兩端錯誤跨接在 L 與 N 之間。修正接線後，請點擊畫面上的 <strong>NFB 撥桿</strong>復歸送電！
-              </p>
-            `
-          });
-          setStatus('⚠️ 發生短路！無熔絲開關 (NFB) 已跳脫斷電，請檢查迴路');
+
+          if (acDcMixDetected) {
+            showModal({
+              title: '⚠️ 偵測到 AC 110V 與 DC 12V 電源混接！',
+              subtitle: '交直流隔離保護機制啟動',
+              type: 'danger',
+              showCancel: false,
+              confirmText: '我知道了，去檢查配線',
+              message: `
+                <p class="mb-2">系統偵測到 <strong>交流 110V (NFB)</strong> 與 <strong>直流 12V 備用電源輸出端 (+/-)</strong> 直接相連，會造成電源損毀或危險！</p>
+                <p class="text-xs bg-rose-50 text-rose-700 p-2.5 rounded-lg border border-rose-200">
+                  <strong>正確接法建議：</strong>市電 110V (L、N) 僅可接至備用電源上方的 <strong>AC L / AC N 充電端</strong>（或電驛線圈端）；下方的 <strong>+ / - 端</strong> 則獨立連接至緊急照明指示燈（或電驛接點），讓交直流迴路完全隔離！
+                </p>
+              `
+            });
+            setStatus('⚠️ 偵測到 AC 110V 與 DC 12V 電源混接！保護裝置已跳脫');
+          } else if (dcShortCircuitDetected) {
+            showModal({
+              title: '⚠️ DC 12V 備用電源發生短路！已自動過載跳脫',
+              subtitle: '直流短路保護機制啟動',
+              type: 'danger',
+              showCancel: false,
+              confirmText: '我知道了，去檢查配線',
+              message: `
+                <p class="mb-2">系統偵測到 <strong>DC 12V 備用電源</strong> 的 <strong>正極 (+)</strong> 與 <strong>負極 (-)</strong> 未經過任何負載即直接相通，形成<strong>直流短路</strong>。</p>
+                <p class="text-xs bg-rose-50 text-rose-700 p-2.5 rounded-lg border border-rose-200">
+                  <strong>排查建議：</strong>請檢查是否有導線誤將 + 與 - 直接相接，修正後點擊備用電源上的 <strong>TRIP 過載按鈕</strong> 即可復歸送電！
+                </p>
+              `
+            });
+            setStatus('⚠️ DC 12V 備用電源發生短路！已過載跳脫，請檢查直流迴路');
+          } else {
+            showModal({
+              title: '⚠️ 偵測到電路短路！NFB 已自動跳脫',
+              subtitle: '安全保護機制啟動',
+              type: 'danger',
+              showCancel: false,
+              confirmText: '我知道了，去檢查配線',
+              message: `
+                <p class="mb-2">系統偵測到 <strong>火線 (L)</strong> 與 <strong>中性線 (N)</strong> 未經過任何負載（如燈泡、電風扇或線圈）即直接相通，形成<strong>短路迴路</strong>。</p>
+                <p class="text-xs bg-rose-50 text-rose-700 p-2.5 rounded-lg border border-rose-200">
+                  <strong>排查建議：</strong>請檢查是否有導線誤將火線與中性線直接相接，或是開關兩端錯誤跨接在 L 與 N 之間。修正接線後，請點擊畫面上的 <strong>NFB 撥桿</strong>復歸送電！
+                </p>
+              `
+            });
+            setStatus('⚠️ 發生短路！無熔絲開關 (NFB) 已跳脫斷電，請檢查迴路');
+          }
           return;
         }
 
         AppState.liveNodes = liveSet;
         AppState.neutralNodes = neutralSet;
+        AppState.dcPosNodes = dcPosSet;
+        AppState.dcNegNodes = dcNegSet;
 
-        // 4. 檢查負載與繼電器線圈是否獲得 110V 壓差 (一端 L、一端 N)
-        const isEnergizedPair = (p1, p2) =>
-          (liveSet.has(p1) && neutralSet.has(p2)) ||
-          (liveSet.has(p2) && neutralSet.has(p1));
+        // 4. 檢查負載與繼電器線圈是否獲得有效壓差 (AC 110V 或 DC 12V)
+        const isDcEnergizedPair = (p1, p2) =>
+          (dcPosSet.has(p1) && dcNegSet.has(p2)) ||
+          (dcPosSet.has(p2) && dcNegSet.has(p1));
 
         let coilStateChanged = false;
         for (const c of AppState.components) {
@@ -2951,6 +3244,11 @@
             if (c.type === 'bell' && !wasPowered && c.state.powered) {
               SoundFX.doorbell();
             }
+          } else if (c.type === 'emergency_light') {
+            const dcPowered = isDcEnergizedPair(`${cid}:1`, `${cid}:2`);
+            const acPowered = isEnergizedPair(`${cid}:1`, `${cid}:2`);
+            c.state.powered = dcPowered || acPowered;
+            c.state.source = dcPowered ? 'DC12V' : (acPowered ? 'AC110V' : null);
           } else if (c.type === 'outlet') {
             c.state.powered = isEnergizedPair(`${cid}:L`, `${cid}:N`);
           } else if (c.type === 'mc') {
@@ -2968,7 +3266,7 @@
           }
         }
 
-        if (!coilStateChanged) break;
+        if (!coilStateChanged && !dcStateChanged) break;
       }
 
       renderAllComponents();
@@ -3299,8 +3597,9 @@
      */
     function evaluateCircuitSnapshot(overrideStates = {}) {
       const nfbList = AppState.components.filter(c => c.type === 'nfb');
-      if (nfbList.length === 0) {
-        return { noNFB: true, shortCircuit: false, liveSet: new Set(), neutralSet: new Set(), poweredIds: new Set(), energizedIds: new Set() };
+      const dcList = AppState.components.filter(c => c.type === 'dc12v');
+      if (nfbList.length === 0 && dcList.length === 0) {
+        return { noNFB: true, shortCircuit: false, liveSet: new Set(), neutralSet: new Set(), dcPosSet: new Set(), dcNegSet: new Set(), poweredIds: new Set(), energizedIds: new Set() };
       }
 
       const energizedMap = new Map();
@@ -3313,6 +3612,8 @@
 
       let liveSet = new Set();
       let neutralSet = new Set();
+      let dcPosSet = new Set();
+      let dcNegSet = new Set();
       let poweredIds = new Set();
 
       for (let iter = 0; iter < 8; iter++) {
@@ -3366,6 +3667,8 @@
 
         const curLive = new Set();
         const curNeutral = new Set();
+        const curDcPos = new Set();
+        const curDcNeg = new Set();
         const runBFS = (starts, target) => {
           const queue = [...starts];
           starts.forEach(s => target.add(s));
@@ -3380,20 +3683,65 @@
           }
         };
 
-        runBFS(nfbList.map(n => `${n.id}:L`), curLive);
-        runBFS(nfbList.map(n => `${n.id}:N`), curNeutral);
+        const activeNfbList = nfbList.filter(n => {
+          const ov = overrideStates[n.id];
+          return ov && ov.isOn !== undefined ? ov.isOn : true;
+        });
+        const activeDcList = dcList.filter(d => {
+          const ov = overrideStates[d.id];
+          return ov && ov.isOn !== undefined ? ov.isOn : true;
+        });
+
+        runBFS(activeNfbList.map(n => `${n.id}:L`), curLive);
+        runBFS(activeNfbList.map(n => `${n.id}:N`), curNeutral);
+
+        const isCurAcPair = (p1, p2) =>
+          (curLive.has(p1) && curNeutral.has(p2)) || (curLive.has(p2) && curNeutral.has(p1));
+
+        // 備用電源於 AC L / AC N 有市電時充電待機（不輸出 DC 12V）；市電斷電時自動從 +/- 供電
+        const dischargingDcList = activeDcList.filter(d => !isCurAcPair(`${d.id}:AC_L`, `${d.id}:AC_N`));
+
+        runBFS(dischargingDcList.map(d => `${d.id}:P`), curDcPos);
+        runBFS(dischargingDcList.map(d => `${d.id}:M`), curDcNeg);
 
         for (const node of curLive) {
           if (curNeutral.has(node)) {
-            return { shortCircuit: true, liveSet: curLive, neutralSet: curNeutral, poweredIds: new Set(), energizedIds: new Set() };
+            return { shortCircuit: true, acDcMix: false, liveSet: curLive, neutralSet: curNeutral, dcPosSet: curDcPos, dcNegSet: curDcNeg, poweredIds: new Set(), energizedIds: new Set() };
+          }
+          if (curDcPos.has(node) || curDcNeg.has(node)) {
+            return { shortCircuit: true, acDcMix: true, liveSet: curLive, neutralSet: curNeutral, dcPosSet: curDcPos, dcNegSet: curDcNeg, poweredIds: new Set(), energizedIds: new Set() };
+          }
+        }
+        for (const node of curNeutral) {
+          if (curDcPos.has(node) || curDcNeg.has(node)) {
+            return { shortCircuit: true, acDcMix: true, liveSet: curLive, neutralSet: curNeutral, dcPosSet: curDcPos, dcNegSet: curDcNeg, poweredIds: new Set(), energizedIds: new Set() };
+          }
+        }
+        for (const d of activeDcList) {
+          if (
+            curLive.has(`${d.id}:P`) || curLive.has(`${d.id}:M`) ||
+            curNeutral.has(`${d.id}:P`) || curNeutral.has(`${d.id}:M`) ||
+            curDcPos.has(`${d.id}:AC_L`) || curDcPos.has(`${d.id}:AC_N`) ||
+            curDcNeg.has(`${d.id}:AC_L`) || curDcNeg.has(`${d.id}:AC_N`)
+          ) {
+            return { shortCircuit: true, acDcMix: true, liveSet: curLive, neutralSet: curNeutral, dcPosSet: curDcPos, dcNegSet: curDcNeg, poweredIds: new Set(), energizedIds: new Set() };
+          }
+        }
+        for (const node of curDcPos) {
+          if (curDcNeg.has(node)) {
+            return { shortCircuit: true, acDcMix: false, liveSet: curLive, neutralSet: curNeutral, dcPosSet: curDcPos, dcNegSet: curDcNeg, poweredIds: new Set(), energizedIds: new Set() };
           }
         }
 
         liveSet = curLive;
         neutralSet = curNeutral;
+        dcPosSet = curDcPos;
+        dcNegSet = curDcNeg;
 
         const isPair = (p1, p2) =>
           (liveSet.has(p1) && neutralSet.has(p2)) || (liveSet.has(p2) && neutralSet.has(p1));
+        const isDcPair = (p1, p2) =>
+          (dcPosSet.has(p1) && dcNegSet.has(p2)) || (dcPosSet.has(p2) && dcNegSet.has(p1));
 
         let changed = false;
         const nextPowered = new Set();
@@ -3401,6 +3749,8 @@
           const cid = c.id;
           if (c.type === 'bulb' || c.type === 'fluorescent' || c.type === 'fan' || c.type === 'tv' || c.type === 'bell') {
             if (isPair(`${cid}:1`, `${cid}:2`)) nextPowered.add(cid);
+          } else if (c.type === 'emergency_light') {
+            if (isDcPair(`${cid}:1`, `${cid}:2`) || isPair(`${cid}:1`, `${cid}:2`)) nextPowered.add(cid);
           } else if (c.type === 'outlet') {
             if (isPair(`${cid}:L`, `${cid}:N`)) nextPowered.add(cid);
           } else if (c.type === 'mc') {
@@ -3423,7 +3773,7 @@
 
       const energizedIds = new Set();
       energizedMap.forEach((v, k) => { if (v) energizedIds.add(k); });
-      return { shortCircuit: false, liveSet, neutralSet, poweredIds, energizedIds };
+      return { shortCircuit: false, liveSet, neutralSet, dcPosSet, dcNegSet, poweredIds, energizedIds };
     }
 
     // 自動檢測目前任務闖關配線是否正確過關
@@ -3648,6 +3998,143 @@
           passed = true;
           feedbackTitle = `🎉 恭喜通關！「${quest.title}」自保電路成功`;
           feedbackMsg = '太厲害了！你已成功完成工業配線最核心的「<strong>電磁接觸器自保控制迴路</strong>」，按下按鈕後排風機能持續穩定運轉！';
+        }
+      } else if (quest.id === 's7_staircase_3loc') {
+        // 情境 7：透天厝樓梯間照明（三地控制：2 個三路開關 + 1 個四路開關，8 種狀態真值表驗證）
+        const sw3List = AppState.components.filter(c => c.type === 'sw3');
+        const sw4 = AppState.components.find(c => c.type === 'sw4');
+        const lamp = AppState.components.find(c => c.type === 'bulb' || c.type === 'fluorescent');
+        const sA = sw3List[0];
+        const sB = sw3List[1];
+
+        const combos = [];
+        for (const a of [0, 1]) {
+          for (const m of [false, true]) {
+            for (const b of [0, 1]) {
+              combos.push({ a, m, b });
+            }
+          }
+        }
+        const results = combos.map(c =>
+          evaluateCircuitSnapshot({
+            [sA.id]: { pos: c.a },
+            [sw4.id]: { crossed: c.m },
+            [sB.id]: { pos: c.b }
+          })
+        );
+
+        if (results.some(r => r.shortCircuit)) {
+          feedbackTitle = '⚠️ 三地控制切換時發生短路！';
+          feedbackMsg = '在某組樓層開關切換狀態下，<strong>火線 (L)</strong> 與 <strong>中性線 (N)</strong> 直接相通形成短路！請檢查三路與四路開關之間是否誤接中性線。';
+        } else {
+          const st = results.map(r => r.poweredIds.has(lamp.id));
+          // 驗證切換 1 樓三路(a)、2 樓四路(m)、3 樓三路(b) 任一開關時，燈具狀態必定反轉
+          const aFlips = st[0] !== st[4] && st[1] !== st[5] && st[2] !== st[6] && st[3] !== st[7];
+          const mFlips = st[0] !== st[2] && st[1] !== st[3] && st[4] !== st[6] && st[5] !== st[7];
+          const bFlips = st[0] !== st[1] && st[2] !== st[3] && st[4] !== st[5] && st[6] !== st[7];
+
+          if (aFlips && mFlips && bFlips) {
+            passed = true;
+            feedbackTitle = `🎉 恭喜通關！「${quest.title}」三地控制完美達成`;
+            feedbackMsg = '太優秀了！你已完全掌握 <strong>三路 → 四路 → 三路</strong> 的多點串接原理，現在透天厝 1 樓、2 樓、3 樓任一樓層都能隨心開關樓梯間照明！';
+          } else if (!st.some(Boolean)) {
+            feedbackTitle = '照明燈在所有樓層開關組合下皆未亮起';
+            feedbackMsg = '請確認火線 (L) 進入第一顆三路開關 <code>0</code> 端，兩條聯絡線依序經過四路開關（上方 <code>1, 3</code> 進、下方 <code>2, 4</code> 出）再接至第二顆三路開關，最後從 <code>0</code> 端接往燈具與中性線 (N)。';
+          } else if (!mFlips) {
+            feedbackTitle = '中間樓層的「四路開關」無法正常切換燈光';
+            feedbackMsg = '請檢查四路開關的接法：來自第一顆三路開關的兩條聯絡線應接在同一組端（例如上方 <code>1</code> 與 <code>3</code>），通往第二顆三路開關的兩條線則接另一組端（例如下方 <code>2</code> 與 <code>4</code>）。';
+          } else {
+            feedbackTitle = '尚未達成「1、2、3 樓皆可獨立開關」';
+            feedbackMsg = '目前仍有樓層開關無法切換燈光，請檢查兩顆三路開關的共同端 <code>0</code> 與聯絡線端 <code>1、3</code> 是否接反或漏接。';
+          }
+        }
+      } else if (quest.id === 's8_livingroom_3way_outlet') {
+        // 情境 8：客廳雙切燈光＋常時供電電視牆（雙切真值表 + 插座常時供電與極性驗證）
+        const sw3List = AppState.components.filter(c => c.type === 'sw3');
+        const lamp = AppState.components.find(c => c.type === 'bulb' || c.type === 'fluorescent');
+        const outlet = AppState.components.find(c => c.type === 'outlet');
+        const sA = sw3List[0];
+        const sB = sw3List[1];
+
+        const combos = [
+          { a: 0, b: 0 },
+          { a: 0, b: 1 },
+          { a: 1, b: 0 },
+          { a: 1, b: 1 }
+        ];
+        const results = combos.map(c =>
+          evaluateCircuitSnapshot({ [sA.id]: { pos: c.a }, [sB.id]: { pos: c.b } })
+        );
+
+        if (results.some(r => r.shortCircuit)) {
+          feedbackTitle = '⚠️ 客廳迴路切換時發生短路！';
+          feedbackMsg = '在切換大門口或臥室門口開關時偵測到 <strong>火線 (L)</strong> 與 <strong>中性線 (N)</strong> 直接短路！請檢查開關接點與插座分支配線。';
+        } else {
+          const outletAlwaysOn = results.every(r => r.poweredIds.has(outlet.id));
+          const outletSometimesOn = results.some(r => r.poweredIds.has(outlet.id));
+          const outletPolarityOk = results.every(
+            r => r.liveSet.has(`${outlet.id}:L`) && r.neutralSet.has(`${outlet.id}:N`)
+          );
+
+          const lampStates = results.map(r => r.poweredIds.has(lamp.id));
+          const aFlipsLamp = lampStates[0] !== lampStates[2] && lampStates[1] !== lampStates[3];
+          const bFlipsLamp = lampStates[0] !== lampStates[1] && lampStates[2] !== lampStates[3];
+          const lampDualOk = aFlipsLamp && bFlipsLamp;
+
+          if (!outletAlwaysOn) {
+            feedbackTitle = outletSometimesOn
+              ? '⚠️ 電視牆插座誤接在開關後方，關燈時會跟著斷電！'
+              : '電視牆 110V 插座尚未接通電源';
+            feedbackMsg = outletSometimesOn
+              ? '你將插座接到了「受控線路」上！切換客廳雙切開關時電視牆插座會斷電。請改從 <strong>NFB 火線源頭 (L)</strong> 直接拉線並聯至插座右側短孔 <code>L</code>，中性線直接接左側長孔 <code>N</code>。'
+              : '請從 NFB 的 <strong>火線源頭 (L)</strong> 與 <strong>中性線 (N)</strong> 並聯分岐至電視牆 110V 插座，確保插座隨時有電。';
+          } else if (!outletPolarityOk) {
+            feedbackTitle = '⚠️ 電視牆插座的火線與中性線「極性接反」';
+            feedbackMsg = '電視牆插座雖已常時有電，但極性接反了！請確認 <strong>火線 (L，紅)</strong> 接右側短孔 <code>L</code>、<strong>中性線 (N，白)</strong> 接左側長孔 <code>N</code>。';
+          } else if (!lampDualOk) {
+            feedbackTitle = !lampStates.some(Boolean)
+              ? '客廳主燈尚未亮起'
+              : '客廳主燈尚未達成「兩處皆可獨立雙切」';
+            feedbackMsg = '電視牆常時供電插座已完成！但客廳雙切照明尚未正確運作：請確認火線源頭接第一顆三路開關 <code>0</code> 端，兩顆開關 <code>1-1</code> 與 <code>3-3</code> 互連，第二顆 <code>0</code> 端再接往客廳燈具並回中性線。';
+          } else {
+            passed = true;
+            feedbackTitle = `🎉 恭喜通關！「${quest.title}」配線完全正確`;
+            feedbackMsg = '非常專業！你成功區分了「<strong>火線源頭</strong>」與「<strong>受控線路</strong>」：客廳主燈可於大門口與臥室門口雙處自由控制，電視牆插座也維持常時供電且極性正確，看電視不怕被關燈斷電囉！';
+          }
+        }
+      } else if (quest.id === 's9_emergency_auto_light') {
+        // 情境 9：走廊緊急照明燈（斷電自動切換：市電正常時電驛吸合熄燈，NFB 斷開時 NC 導通由 DC 12V 自動亮燈）
+        const nfb = AppState.components.find(c => c.type === 'nfb');
+        const relay = AppState.components.find(c => c.type === 'relay');
+        const dc12v = AppState.components.find(c => c.type === 'dc12v');
+        const emLight = AppState.components.find(c => c.type === 'emergency_light');
+
+        const rNormal = evaluateCircuitSnapshot({ [nfb.id]: { isOn: true }, [dc12v.id]: { isOn: true } });
+        const rBlackout = evaluateCircuitSnapshot({ [nfb.id]: { isOn: false }, [dc12v.id]: { isOn: true } });
+        const rAllOff = evaluateCircuitSnapshot({ [nfb.id]: { isOn: false }, [dc12v.id]: { isOn: false } });
+
+        if (rNormal.acDcMix || rBlackout.acDcMix) {
+          feedbackTitle = '⚠️ 偵測到 AC 110V 與 DC 12V 直接混接！';
+          feedbackMsg = '交流市電 (NFB) 與直流備用電源 (DC 12V) 必須完全隔離！請將 NFB 單獨接在電驛的線圈端 (<code>2、7</code>)，並將 DC 12V 與緊急照明指示燈接在電驛獨立的接點端 (<code>COM、NC</code>)。';
+        } else if (rNormal.shortCircuit || rBlackout.shortCircuit) {
+          feedbackTitle = '⚠️ 緊急照明迴路發生短路！';
+          feedbackMsg = '在市電供電或斷電切換過程中偵測到短路（L 與 N 或 DC + 與 - 直接相通），請檢查線圈與接點配線。';
+        } else if (!rNormal.energizedIds.has(relay.id)) {
+          feedbackTitle = '市電正常時，電驛 (Relay) 尚未通電吸合';
+          feedbackMsg = '請將 NFB 的 <strong>L (火線)</strong> 與 <strong>N (中性線)</strong> 分別接至電驛的 <code>線圈2</code> 與 <code>線圈7</code>，讓電驛在市電正常時保持吸合以偵測市電狀態。';
+        } else if (rNormal.poweredIds.has(emLight.id)) {
+          feedbackTitle = '市電正常供電時，緊急照明燈卻亮著';
+          feedbackMsg = '平常市電正常時緊急照明燈應該保持熄滅待機！請檢查是否誤接到了電驛的 <code>NO (常開)</code> 接點，或是未經過電驛 <code>COM - NC</code> 就直接把備用電源接到燈具。';
+        } else if (!rBlackout.poweredIds.has(emLight.id)) {
+          feedbackTitle = '發生跳電（NFB 斷開）時，緊急照明燈沒有自動亮起';
+          feedbackMsg = '市電跳電時電驛已正常釋放，但緊急照明燈尚未形成完整的直流備用迴路！請將 <strong>DC 12V (+)</strong> 接至電驛 <code>COM</code>，電驛 <code>NC (常閉)</code> 接至緊急照明指示燈一端，另一端接回 <strong>DC 12V (-)</strong>。';
+        } else if (rAllOff.poweredIds.has(emLight.id)) {
+          feedbackTitle = '緊急照明燈電源來源異常';
+          feedbackMsg = '請確認緊急照明燈是由 DC 12V 備用電源透過電驛常閉接點供電。';
+        } else {
+          passed = true;
+          feedbackTitle = `🎉 恭喜通關！「${quest.title}」防災自動切換成功`;
+          feedbackMsg = '太厲害了！你已完全掌握電驛的 <strong>常閉接點 (NC)</strong> 與交直流隔離防災原理：平常市電正常時電驛吸合使緊急燈熄滅待機，一旦點擊畫布上的 <strong>NFB 撥桿模擬跳電</strong>，電驛立即釋放並透過 DC 12V 自動點亮緊急照明指示燈！';
         }
       }
 
@@ -3941,6 +4428,23 @@
           } else {
             comp.state.isOn = !comp.state.isOn;
             setStatus(comp.state.isOn ? 'NFB 已投入 (ON)' : 'NFB 已切斷 (OFF)');
+          }
+          SoundFX.click();
+          simulateCircuit();
+        });
+      }
+
+      const dcBtn = node.querySelector('[data-action="toggle-dc12v"]');
+      if (dcBtn) {
+        dcBtn.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          if (comp.state.isTripped) {
+            comp.state.isTripped = false;
+            comp.state.isOn = true;
+            setStatus('DC 12V 備用電源已復歸並恢復輸出');
+          } else {
+            comp.state.isOn = !comp.state.isOn;
+            setStatus(comp.state.isOn ? 'DC 12V 備用電源已開啟 (ON)' : 'DC 12V 備用電源已關閉 (OFF)');
           }
           SoundFX.click();
           simulateCircuit();
@@ -4437,6 +4941,7 @@
         const isSelected = AppState.selectedWireId === wire.id;
         const fromKey = `${wire.from.compId}:${wire.from.pinId}`;
         const isLive = AppState.powerOn && AppState.showLiveOverlay && AppState.liveNodes.has(fromKey);
+        const isDcPos = AppState.powerOn && AppState.showLiveOverlay && AppState.dcPosNodes.has(fromKey);
 
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         g.setAttribute('class', `wire-group pointer-events-auto ${isSelected ? 'wire-selected' : ''}`);
@@ -4482,12 +4987,12 @@
         g.appendChild(outerPath);
         g.appendChild(innerPath);
 
-        // 5. 若送電且該導線帶 110V 火線電位，疊加動態電流提示
-        if (isLive) {
+        // 5. 若送電且該導線帶 110V 火線電位或 DC 12V 正極電位，疊加動態電流提示
+        if (isLive || isDcPos) {
           const flowPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
           flowPath.setAttribute('d', d);
           flowPath.setAttribute('fill', 'none');
-          flowPath.setAttribute('stroke', '#FEF08A');
+          flowPath.setAttribute('stroke', isLive ? '#FEF08A' : '#38BDF8');
           flowPath.setAttribute('stroke-width', '2');
           flowPath.setAttribute('stroke-linejoin', 'round');
           flowPath.setAttribute('class', 'wire-energized-flow pointer-events-none');
@@ -4830,11 +5335,11 @@
 
       if (AppState.powerOn) {
         SoundFX.powerOn();
-        const hasNFB = AppState.components.some(c => c.type === 'nfb');
+        const hasPowerSource = AppState.components.some(c => c.type === 'nfb' || c.type === 'dc12v');
         setStatus(
-          hasNFB
-            ? '⚡ 系統已送電！可直接點擊畫布上的開關與按鈕進行互動測試'
-            : '⚡ 系統已送電，但畫布上尚未放置「110V 無熔絲開關 (NFB)」作為電源'
+          hasPowerSource
+            ? '⚡ 系統已送電！可直接點擊畫布上的開關、NFB 與備用電源進行互動測試'
+            : '⚡ 系統已送電，但畫布上尚未放置「110V 無熔絲開關 (NFB)」或「備用電源 (DC 12V)」'
         );
       } else {
         SoundFX.click();
@@ -4909,8 +5414,8 @@
     let panMoved = false;
 
     els.viewport.addEventListener('pointerdown', e => {
-      // 忽略點擊在工具列或縮放控制列上的事件
-      if (e.target.closest('#comp-toolbar') || e.target.closest('#img-toolbar') || e.target.closest('#zoom-controls')) return;
+      // 忽略點擊在工具列、任務面板或縮放控制列上的事件
+      if (e.target.closest('#comp-toolbar') || e.target.closest('#img-toolbar') || e.target.closest('#quest-hud') || e.target.closest('#zoom-controls')) return;
       if (e.button !== 0 && e.button !== 1) return;
 
       isPanning = true;
@@ -5086,7 +5591,10 @@
             ...(c.state || {}),
             // 存檔時重置暫態通電與按鈕按壓狀態，保留開關切換位置
             powered: c.state && c.state.powered !== undefined ? false : undefined,
+            source: c.state && c.state.source !== undefined ? null : undefined,
             energized: c.state && c.state.energized !== undefined ? false : undefined,
+            charging: c.state && c.state.charging !== undefined ? false : undefined,
+            discharging: c.state && c.state.discharging !== undefined ? false : undefined,
             pressed: c.state && c.state.pressed !== undefined ? false : undefined,
             isTripped: c.state && c.state.isTripped !== undefined ? false : undefined
           }
@@ -5236,7 +5744,10 @@
             ...def.defaultState(),
             ...(raw.state || {}),
             powered: def.defaultState().powered !== undefined ? false : undefined,
+            source: def.defaultState().source !== undefined ? null : undefined,
             energized: def.defaultState().energized !== undefined ? false : undefined,
+            charging: def.defaultState().charging !== undefined ? false : undefined,
+            discharging: def.defaultState().discharging !== undefined ? false : undefined,
             pressed: def.defaultState().pressed !== undefined ? false : undefined,
             isTripped: def.defaultState().isTripped !== undefined ? false : undefined
           }
@@ -5438,6 +5949,17 @@
           { id: 'w8', from: { compId: 'p_fan', pinId: '2' }, to: { compId: 'p_nfb', pinId: 'N' }, colorType: 'neutral_white' }
         ];
         setStatus('已載入「電磁接觸器自保」範例：送電後按一下綠色按鈕 (PB)，MC 就會吸合自保並啟動電風扇！');
+      } else if (val === 'emergency_backup') {
+        addComponent('nfb', 80, 96, { id: 'p_nfb' });
+        addComponent('dc12v', 272, 160, { id: 'p_dc12v' });
+        addComponent('emergency_light', 480, 176, { id: 'p_em' });
+        AppState.wires = [
+          { id: 'w1', from: { compId: 'p_nfb', pinId: 'L' }, to: { compId: 'p_dc12v', pinId: 'AC_L' }, colorType: 'live_red' },
+          { id: 'w2', from: { compId: 'p_nfb', pinId: 'N' }, to: { compId: 'p_dc12v', pinId: 'AC_N' }, colorType: 'neutral_white' },
+          { id: 'w3', from: { compId: 'p_dc12v', pinId: 'P' }, to: { compId: 'p_em', pinId: '1' }, colorType: 'control_blue' },
+          { id: 'w4', from: { compId: 'p_dc12v', pinId: 'M' }, to: { compId: 'p_em', pinId: '2' }, colorType: 'neutral_white' }
+        ];
+        setStatus('已載入「備用電源市電充電與斷電緊急照明」範例：送電後為市電充電待機，點擊 NFB 撥桿斷電即可見備用電源自動供電點亮緊急照明燈！');
       }
 
       AppState.selectedCompId = null;
