@@ -98,17 +98,19 @@
       fill: rgba(34, 197, 94, 0.35);
       stroke: #16A34A;
       stroke-width: 2.6;
-      r: 10;
     }
 
-    /* 畫布元件與配電管選取、群組與穿管狀態樣式 */
-    .comp-node, .pipe-node {
+    /* 畫布元件、開關盒與配電管選取、群組與穿管狀態樣式 */
+    .comp-node, .pipe-node, .box-node {
       position: absolute;
       cursor: grab;
       transition: filter 0.12s ease;
     }
-    .comp-node:active, .pipe-node:active {
+    .comp-node:active, .pipe-node:active, .box-node:active {
       cursor: grabbing;
+    }
+    .box-slot-rect {
+      transition: stroke 0.12s ease, fill 0.12s ease, stroke-width 0.12s ease;
     }
     .comp-selected {
       outline: 2px dashed #2563EB;
@@ -336,6 +338,8 @@
         <div id="scene-image-layer" class="absolute top-0 left-0 w-0 h-0 overflow-visible" style="z-index: 1;"></div>
         <!-- 圖層 2：PVC 配電管 -->
         <div id="pipes-layer" class="absolute top-0 left-0 w-0 h-0 overflow-visible" style="z-index: 10;"></div>
+        <!-- 圖層 2.5：開關盒（位於配電管上方、導線與元件下方，確保盒內開關與跳線皆清晰可操作） -->
+        <div id="boxes-layer" class="absolute top-0 left-0 w-0 h-0 overflow-visible" style="z-index: 15;"></div>
         <!-- 圖層 3：正交導線 SVG -->
         <svg id="wire-svg-layer" width="1" height="1" class="absolute top-0 left-0 overflow-visible pointer-events-none" style="z-index: 20;"></svg>
         <!-- 圖層 4：電機元件 -->
@@ -351,16 +355,27 @@
             </svg>
           </div>
           <h2 class="text-base font-bold text-slate-800 mb-1.5">開始你的室內配線實驗</h2>
-          <p class="text-xs text-slate-500 leading-relaxed">
-            從左側展開「<strong>元件庫</strong>」拖曳或點擊加入元件，點擊螺絲端子即可自動直角接線；或直接從左側下方挑選「<strong>任務闖關情境題目</strong>」進行互動挑戰！
+          <p class="text-xs text-slate-500 leading-relaxed mb-3">
+            從左側展開元件庫，拖曳或點擊元件放入畫布，再點選螺絲端子即可自動直角布線；完成後按下左上角「<strong>送電</strong>」測試電路！
           </p>
+          <div class="flex flex-wrap justify-center gap-1.5 text-[11px] font-medium text-slate-600">
+            <span class="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200">滾輪縮放畫布</span>
+            <span class="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200">拖曳空白平移</span>
+            <span class="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200">雙擊導線刪除</span>
+          </div>
         </div>
       </div>
 
-      <!-- 浮動元件變形工具列（選取元件或配電管時出現） -->
-      <div id="comp-toolbar" class="hidden absolute z-40 flex items-center gap-1 bg-slate-900/95 text-white px-2.5 py-1.5 rounded-xl shadow-lg border border-slate-700 backdrop-blur-xs text-xs">
-        <span id="toolbar-comp-name" class="font-bold text-sky-300 px-1.5 max-w-[120px] truncate">元件</span>
+      <!-- 浮動元件變形工具列（選取元件、開關盒或配電管時出現） -->
+      <div id="comp-toolbar" class="hidden absolute z-40 flex flex-wrap items-center justify-center gap-1 max-w-[calc(100%-16px)] bg-slate-900/95 text-white px-2.5 py-1.5 rounded-xl shadow-lg border border-slate-700 backdrop-blur-xs text-xs">
+        <span id="toolbar-comp-name" class="font-bold text-sky-300 px-1.5 max-w-[130px] truncate">元件</span>
         <span class="h-4 w-px bg-slate-700"></span>
+        <!-- 開關盒孔數切換（2 / 3 / 4 孔，僅選取開關盒時顯示） -->
+        <div id="tb-box-slots-group" class="hidden flex items-center gap-0.5 bg-slate-800 rounded-lg px-1 py-0.5">
+          <button type="button" data-box-slots="2" class="tb-slot-btn px-1.5 py-0.5 rounded font-semibold transition" title="切換為 2 孔開關盒">2孔</button>
+          <button type="button" data-box-slots="3" class="tb-slot-btn px-1.5 py-0.5 rounded font-semibold transition" title="切換為 3 孔開關盒">3孔</button>
+          <button type="button" data-box-slots="4" class="tb-slot-btn px-1.5 py-0.5 rounded font-semibold transition" title="切換為 4 孔開關盒">4孔</button>
+        </div>
         <button id="tb-rotate" type="button" class="px-2 py-1 rounded-lg hover:bg-slate-700 transition flex items-center gap-1" title="旋轉元件">
           <span>↻</span><span id="tb-rotate-label">旋轉</span>
         </button>
@@ -627,7 +642,7 @@
       {
         id: 'switches',
         title: '開關元件',
-        items: ['sw1', 'sw3', 'sw4', 'pb', 'pb_off']
+        items: ['sw1', 'sw3', 'sw4', 'pb', 'pb_off', 'switch_box']
       },
       {
         id: 'loads',
@@ -936,6 +951,29 @@
     const ALL_SCENARIO_QUESTS = SCENARIO_TIERS.flatMap(tier =>
       tier.quests.map(q => ({ ...q, tierId: tier.id, tierTitle: tier.title }))
     );
+
+    // 開關盒尺寸規格與可自動吸附的開關／插座元件清單
+    const BOX_SLOT_W = 72;
+    const BOX_SLOT_H = 90;
+    const BOX_SLOT_GAP = 14;
+    const BOX_PAD_X = 16;
+    const BOX_PAD_TOP = 30;
+    const BOX_PAD_BOTTOM = 18;
+    const MOUNTABLE_TYPES = new Set(['sw1', 'sw3', 'sw4', 'pb', 'pb_off', 'outlet']);
+
+    function clampSlotCount(count) {
+      const n = Number(count);
+      if (n === 2 || n === 3 || n === 4) return n;
+      return 3;
+    }
+
+    function getBoxDimensions(slotCount = 3) {
+      const count = clampSlotCount(slotCount);
+      return {
+        width: BOX_PAD_X * 2 + count * BOX_SLOT_W + (count - 1) * BOX_SLOT_GAP,
+        height: BOX_PAD_TOP + BOX_SLOT_H + BOX_PAD_BOTTOM
+      };
+    }
 
     // 所有電機元件與配電管規格定義
     const COMPONENT_DEFS = {
@@ -1305,10 +1343,10 @@
         }
       },
 
-      /* ---------------- 7.5 按鈕OFF開關 (常閉 NC，按下斷路、放開導通) ---------------- */
+      /* ---------------- 7.5 按鈕OFF開關 (常閉 Push Button NC) ---------------- */
       pb_off: {
         name: '按鈕OFF開關 (常閉 NC)',
-        shortName: '按鈕OFF開關',
+        shortName: '按鈕OFF (NC)',
         category: 'switches',
         width: 80,
         height: 104,
@@ -1324,15 +1362,83 @@
               <!-- 工業控制盒底座 -->
               <rect x="10" y="14" width="60" height="76" rx="8" fill="#E2E8F0" stroke="#64748B" stroke-width="1.8"/>
               <rect x="16" y="20" width="48" height="64" rx="5" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
-              <!-- 可按壓紅色停止/斷路按鈕（平常導通 NC，按下為斷路 OFF） -->
+              <!-- 可按壓紅色停止按鈕（未按為常閉導通 NC，按住切斷為斷路 OPEN） -->
               <g data-action="push-button" class="cursor-pointer">
-                <circle cx="40" cy="50" r="20" fill="#334155" stroke="#1E293B" stroke-width="1.5"/>
-                <circle cx="40" cy="50" r="${pressed ? 14 : 16}" fill="${pressed ? '#991B1B' : '#EF4444'}" stroke="#7F1D1D" stroke-width="1.5"/>
-                <text x="40" y="53" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">${pressed ? '斷路' : 'OFF'}</text>
+                <circle cx="40" cy="52" r="21" fill="#334155" stroke="#1E293B" stroke-width="1.5"/>
+                <circle cx="40" cy="52" r="${pressed ? 14.5 : 16.5}" fill="${pressed ? '#991B1B' : '#EF4444'}" stroke="#7F1D1D" stroke-width="1.5"/>
+                <text x="40" y="51" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">${pressed ? 'OPEN' : 'OFF'}</text>
+                <text x="40" y="60" text-anchor="middle" fill="#FEE2E2" font-size="6.2" font-weight="700">${pressed ? '斷路中' : 'NC導通'}</text>
               </g>
-              <text x="40" y="79" text-anchor="middle" fill="${pressed ? '#DC2626' : '#15803D'}" font-size="6.8" font-weight="700">${pressed ? 'OPEN 斷開' : 'NC 導通'}</text>
               <text x="54" y="14" fill="#475569" font-size="7.5" font-weight="700">1</text>
               <text x="54" y="96" fill="#475569" font-size="7.5" font-weight="700">2</text>
+            </svg>
+          `;
+        }
+      },
+
+      /* ---------------- 7.8 開關盒 (2 / 3 / 4 孔，支援開關與插座自動縮放吸附) ---------------- */
+      switch_box: {
+        name: '開關盒 (2/3/4孔)',
+        shortName: '開關盒',
+        category: 'switches',
+        isBox: true,
+        width: getBoxDimensions(3).width,
+        height: getBoxDimensions(3).height,
+        pins: [],
+        getSize(comp) {
+          return getBoxDimensions(comp && comp.slotCount ? comp.slotCount : 3);
+        },
+        defaultState: () => ({}),
+        renderSVG(state, comp) {
+          const slotCount = clampSlotCount(comp && comp.slotCount ? comp.slotCount : 3);
+          const { width, height } = getBoxDimensions(slotCount);
+          const boxId = comp ? comp.id : null;
+          const slotsMarkup = [];
+
+          for (let i = 0; i < slotCount; i++) {
+            const sx = BOX_PAD_X + i * (BOX_SLOT_W + BOX_SLOT_GAP);
+            const sy = BOX_PAD_TOP;
+            const occupied = Boolean(
+              boxId && AppState.components.some(c => c.mountedBoxId === boxId && c.mountedSlotIndex === i)
+            );
+            slotsMarkup.push(`
+              <g>
+                <!-- 放置孔底槽（拖曳元件經過時會高亮顯示） -->
+                <rect class="box-slot-rect" data-slot-index="${i}"
+                  x="${sx}" y="${sy}" width="${BOX_SLOT_W}" height="${BOX_SLOT_H}" rx="6"
+                  fill="${occupied ? '#E2E8F0' : '#F8FAFC'}"
+                  stroke="${occupied ? '#64748B' : '#94A3B8'}"
+                  stroke-width="1.5"
+                  stroke-dasharray="${occupied ? 'none' : '4 3'}" />
+                <!-- 孔位上下固定螺耳造型（非電氣端子，避免與接線端子混淆） -->
+                <rect x="${sx + BOX_SLOT_W / 2 - 5}" y="${sy - 4}" width="10" height="4" rx="2" fill="#94A3B8" opacity="0.55"/>
+                <rect x="${sx + BOX_SLOT_W / 2 - 5}" y="${sy + BOX_SLOT_H}" width="10" height="4" rx="2" fill="#94A3B8" opacity="0.55"/>
+                ${!occupied ? `
+                  <text x="${sx + BOX_SLOT_W / 2}" y="${sy + BOX_SLOT_H / 2 - 4}" text-anchor="middle" fill="#94A3B8" font-size="16" font-weight="600">+</text>
+                  <text x="${sx + BOX_SLOT_W / 2}" y="${sy + BOX_SLOT_H / 2 + 12}" text-anchor="middle" fill="#94A3B8" font-size="8.5" font-weight="700">孔 ${i + 1}</text>
+                ` : ''}
+              </g>
+            `);
+          }
+
+          return `
+            <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible">
+              <!-- 開關盒外框與內襯 -->
+              <rect x="2" y="2" width="${width - 4}" height="${height - 4}" rx="10"
+                fill="#CBD5E1" stroke="#475569" stroke-width="2"/>
+              <rect x="6" y="6" width="${width - 12}" height="${height - 12}" rx="7"
+                fill="#E2E8F0" stroke="#94A3B8" stroke-width="1"/>
+              <!-- 頂部規格標籤與放置提示 -->
+              <rect x="14" y="8" width="68" height="16" rx="3.5" fill="#334155"/>
+              <text x="48" y="19" text-anchor="middle" fill="#F8FAFC" font-size="8.2" font-weight="700">開關盒 · ${slotCount}孔</text>
+              <text x="${width - 14}" y="19" text-anchor="end" fill="#475569" font-size="7.2" font-weight="600">可放入開關 / 插座</text>
+              <!-- 角落固定螺絲裝飾 -->
+              <circle cx="8" cy="8" r="1.7" fill="#64748B"/>
+              <circle cx="${width - 8}" cy="8" r="1.7" fill="#64748B"/>
+              <circle cx="8" cy="${height - 8}" r="1.7" fill="#64748B"/>
+              <circle cx="${width - 8}" cy="${height - 8}" r="1.7" fill="#64748B"/>
+              <!-- 各放置孔位 -->
+              ${slotsMarkup.join('')}
             </svg>
           `;
         }
@@ -1869,11 +1975,13 @@
       sceneImageLayer: document.getElementById('scene-image-layer'),
       sceneImgInput: document.getElementById('scene-img-input'),
       pipesLayer: document.getElementById('pipes-layer'),
+      boxesLayer: document.getElementById('boxes-layer'),
       wireSvg: document.getElementById('wire-svg-layer'),
       compLayer: document.getElementById('components-layer'),
       emptyHint: document.getElementById('empty-hint'),
       toolbar: document.getElementById('comp-toolbar'),
       tbName: document.getElementById('toolbar-comp-name'),
+      tbBoxSlotsGroup: document.getElementById('tb-box-slots-group'),
       tbRotateLabel: document.getElementById('tb-rotate-label'),
       tbScaleGroup: document.getElementById('tb-scale-group'),
       tbScaleDown: document.getElementById('tb-scale-down'),
@@ -2069,10 +2177,18 @@
      */
     function getCompSize(comp) {
       const def = COMPONENT_DEFS[comp.type];
+      if (def.getSize) return def.getSize(comp);
       return {
         width: (def.lengthAdjustable && comp.length) ? comp.length : def.width,
         height: def.height
       };
+    }
+
+    function getCompLayerEl(comp) {
+      const def = COMPONENT_DEFS[comp.type];
+      if (def.isPipe) return els.pipesLayer;
+      if (def.isBox) return els.boxesLayer;
+      return els.compLayer;
     }
 
     function localPointToWorld(comp, lx, ly) {
@@ -2274,6 +2390,161 @@
     }
 
     /**
+     * 開關盒孔位座標計算、自動縮放適配與磁吸輔助函式
+     */
+    function getBoxSlotLocalCenter(slotIndex) {
+      return {
+        x: BOX_PAD_X + slotIndex * (BOX_SLOT_W + BOX_SLOT_GAP) + BOX_SLOT_W / 2,
+        y: BOX_PAD_TOP + BOX_SLOT_H / 2
+      };
+    }
+
+    function getBoxSlotWorldCenter(box, slotIndex) {
+      const local = getBoxSlotLocalCenter(slotIndex);
+      return localPointToWorld(box, local.x, local.y);
+    }
+
+    function getMountFitScale(comp, box) {
+      const { width, height } = getCompSize(comp);
+      const innerW = BOX_SLOT_W - 6;
+      const innerH = BOX_SLOT_H - 6;
+      const baseFit = Math.min(innerW / width, innerH / height);
+      return Math.max(0.45, Math.min(2.0, +(baseFit * (box.scale || 1)).toFixed(2)));
+    }
+
+    function syncComponentToBoxSlot(comp, box, slotIndex) {
+      const worldCenter = getBoxSlotWorldCenter(box, slotIndex);
+      const size = getCompSize(comp);
+      comp.x = worldCenter.x - size.width / 2;
+      comp.y = worldCenter.y - size.height / 2;
+      comp.scale = getMountFitScale(comp, box);
+    }
+
+    function syncAllMountedInBox(box) {
+      if (!box || box.type !== 'switch_box') return;
+      AppState.components
+        .filter(c => c.mountedBoxId === box.id && Number.isInteger(c.mountedSlotIndex))
+        .forEach(c => syncComponentToBoxSlot(c, box, c.mountedSlotIndex));
+    }
+
+    function unmountComponentFromBox(comp, nudgeOut = false) {
+      const parentBox = comp.mountedBoxId
+        ? AppState.components.find(b => b.id === comp.mountedBoxId && b.type === 'switch_box')
+        : null;
+      comp.mountedBoxId = null;
+      comp.mountedSlotIndex = null;
+      comp.scale = Number.isFinite(comp.unmountedScale) ? comp.unmountedScale : 1;
+      delete comp.unmountedScale;
+
+      if (nudgeOut && parentBox) {
+        const boxBBox = getComponentBBox(parentBox);
+        comp.x = Math.max(8, Math.round(comp.x / GRID_SIZE) * GRID_SIZE);
+        comp.y = Math.max(8, Math.round((boxBBox.bottom + 24) / GRID_SIZE) * GRID_SIZE);
+      }
+    }
+
+    function findNearestAvailableBoxSlot(comp) {
+      if (!MOUNTABLE_TYPES.has(comp.type)) return null;
+      const size = getCompSize(comp);
+      const compCenter = { x: comp.x + size.width / 2, y: comp.y + size.height / 2 };
+      const boxes = AppState.components.filter(c => c.type === 'switch_box');
+      let best = null;
+
+      for (const box of boxes) {
+        const slotCount = clampSlotCount(box.slotCount);
+        const snapRadius = 56 * (box.scale || 1);
+        for (let i = 0; i < slotCount; i++) {
+          const occupiedByOther = AppState.components.some(
+            c => c.id !== comp.id && c.mountedBoxId === box.id && c.mountedSlotIndex === i
+          );
+          if (occupiedByOther) continue;
+          const sc = getBoxSlotWorldCenter(box, i);
+          const dist = Math.hypot(compCenter.x - sc.x, compCenter.y - sc.y);
+          if (dist <= snapRadius && (!best || dist < best.dist)) {
+            best = { box, slotIndex: i, dist };
+          }
+        }
+      }
+      return best;
+    }
+
+    // 拖曳開關／插座時即時高亮目標放置孔，無需重繪整個畫布
+    function updateBoxSlotHighlight(targetSlot) {
+      els.boxesLayer.querySelectorAll('.box-node').forEach(boxNode => {
+        const boxId = boxNode.dataset.compId;
+        boxNode.querySelectorAll('.box-slot-rect').forEach(rect => {
+          const slotIdx = Number(rect.dataset.slotIndex);
+          const isTarget = Boolean(targetSlot && targetSlot.box.id === boxId && targetSlot.slotIndex === slotIdx);
+          if (isTarget) {
+            rect.setAttribute('fill', 'rgba(59, 130, 246, 0.16)');
+            rect.setAttribute('stroke', '#2563EB');
+            rect.setAttribute('stroke-width', '2.6');
+            rect.setAttribute('stroke-dasharray', '5 3');
+          } else {
+            const occupied = AppState.components.some(
+              c => c.mountedBoxId === boxId && c.mountedSlotIndex === slotIdx
+            );
+            rect.setAttribute('fill', occupied ? '#E2E8F0' : '#F8FAFC');
+            rect.setAttribute('stroke', occupied ? '#64748B' : '#94A3B8');
+            rect.setAttribute('stroke-width', '1.5');
+            rect.setAttribute('stroke-dasharray', occupied ? 'none' : '4 3');
+          }
+        });
+      });
+    }
+
+    function trySnapComponentToBox(comp) {
+      if (!MOUNTABLE_TYPES.has(comp.type)) return null;
+      const target = findNearestAvailableBoxSlot(comp);
+      if (!target) return null;
+      if (!comp.mountedBoxId) {
+        comp.unmountedScale = comp.scale || 1;
+      }
+      comp.mountedBoxId = target.box.id;
+      comp.mountedSlotIndex = target.slotIndex;
+      comp.rotation = target.box.rotation || 0;
+      syncComponentToBoxSlot(comp, target.box, target.slotIndex);
+      return target;
+    }
+
+    // 切換開關盒孔數（2 / 3 / 4 孔），並自動處理超出孔位的已安裝元件
+    function setSwitchBoxSlotCount(box, rawCount) {
+      const newCount = clampSlotCount(rawCount);
+      if (!box || box.type !== 'switch_box' || box.slotCount === newCount) return;
+
+      const oldCenter = getPipeWorldCenter(box);
+      box.slotCount = newCount;
+      const newSize = getCompSize(box);
+      box.x = Math.max(8, oldCenter.x - newSize.width / 2);
+      box.y = Math.max(8, oldCenter.y - newSize.height / 2);
+
+      const boxBBox = getComponentBBox(box);
+      let displacedCount = 0;
+      const mounted = AppState.components.filter(c => c.mountedBoxId === box.id);
+      mounted.forEach(c => {
+        if (c.mountedSlotIndex >= newCount) {
+          unmountComponentFromBox(c, false);
+          const cSize = getCompSize(c);
+          c.x = Math.max(8, Math.round((boxBBox.left + displacedCount * (cSize.width + 16)) / GRID_SIZE) * GRID_SIZE);
+          c.y = Math.max(8, Math.round((boxBBox.bottom + 20) / GRID_SIZE) * GRID_SIZE);
+          displacedCount++;
+        } else {
+          syncComponentToBoxSlot(c, box, c.mountedSlotIndex);
+        }
+      });
+
+      SoundFX.click();
+      routeAllWires();
+      renderAllComponents();
+      renderWires();
+      if (displacedCount > 0) {
+        setStatus(`已切換為 ${newCount} 孔開關盒，超出孔位的 ${displacedCount} 個元件已自動移出並恢復原大小`);
+      } else {
+        setStatus(`已將開關盒切換為 ${newCount} 孔規格`);
+      }
+    }
+
+    /**
      * =========================================================================
      * 6. 智慧自動直角布線引擎 (A* Orthogonal Routing + 配電管路徑引導 + 平行防重疊)
      * =========================================================================
@@ -2470,9 +2741,8 @@
      */
     function routeAllWires() {
       const rect = els.viewport.getBoundingClientRect();
-      // 動態涵蓋目前可視區域（包含縮小後的視野）與所有元件的實際分布範圍
-      let maxWorldX = (rect.width - Math.min(0, AppState.panX)) / AppState.zoom + 160;
-      let maxWorldY = (rect.height - Math.min(0, AppState.panY)) / AppState.zoom + 160;
+      let maxWorldX = Math.max(1200, (rect.width / AppState.zoom) + Math.max(0, -AppState.panX / AppState.zoom) + 200);
+      let maxWorldY = Math.max(900, (rect.height / AppState.zoom) + Math.max(0, -AppState.panY / AppState.zoom) + 200);
       for (const comp of AppState.components) {
         const box = getComponentBBox(comp);
         maxWorldX = Math.max(maxWorldX, box.right + 160);
@@ -2481,10 +2751,10 @@
       const cols = Math.max(30, Math.min(240, Math.ceil(maxWorldX / GRID_SIZE)));
       const rows = Math.max(30, Math.min(240, Math.ceil(maxWorldY / GRID_SIZE)));
 
-      // 建立基礎障礙網格 (0: 空地, 1: 電機元件本體障礙；配電管不設為硬障礙以便導線進出)
+      // 建立基礎障礙網格 (0: 空地, 1: 電機元件本體障礙；配電管與開關盒不設為硬障礙以便導線進出)
       const baseGrid = new Uint8Array(cols * rows);
       for (const comp of AppState.components) {
-        if (COMPONENT_DEFS[comp.type].isPipe) continue;
+        if (COMPONENT_DEFS[comp.type].isPipe || COMPONENT_DEFS[comp.type].isBox) continue;
         const box = getComponentBBox(comp);
         const c1 = Math.max(0, Math.floor((box.left + 4) / GRID_SIZE));
         const c2 = Math.min(cols - 1, Math.floor((box.right - 4) / GRID_SIZE));
@@ -4243,7 +4513,7 @@
       const def = COMPONENT_DEFS[type];
       if (!def) return null;
 
-      const step = def.isPipe ? 8 : GRID_SIZE;
+      const step = (def.isPipe || def.isBox) ? 8 : GRID_SIZE;
       const snappedX = Math.max(8, Math.round(x / step) * step);
       const snappedY = Math.max(8, Math.round(y / step) * step);
 
@@ -4257,6 +4527,10 @@
         scale: opts.scale || 1,
         length: def.lengthAdjustable ? (opts.length || def.width) : undefined,
         groupId: opts.groupId || null,
+        slotCount: def.isBox ? clampSlotCount(opts.slotCount || 3) : undefined,
+        mountedBoxId: opts.mountedBoxId || null,
+        mountedSlotIndex: Number.isInteger(opts.mountedSlotIndex) ? opts.mountedSlotIndex : null,
+        unmountedScale: Number.isFinite(opts.unmountedScale) ? opts.unmountedScale : undefined,
         state: {
           ...def.defaultState(),
           ...(opts.state || {})
@@ -4265,8 +4539,11 @@
 
       AppState.components.push(comp);
 
+      let snappedSlot = null;
       if (def.isPipe) {
         trySnapAndGroupPipes([comp]);
+      } else if (MOUNTABLE_TYPES.has(type) && !comp.mountedBoxId && !opts.skipBoxSnap) {
+        snappedSlot = trySnapComponentToBox(comp);
       }
 
       AppState.selectedCompId = comp.id;
@@ -4277,7 +4554,13 @@
       routeAllWires();
       simulateCircuit();
       renderSceneImages();
-      setStatus(`已加入「${def.shortName}」（點選元件可旋轉、翻轉或調整尺寸）`);
+      if (snappedSlot) {
+        setStatus(`✅ 已加入「${def.shortName}」並自動縮放吸附至開關盒第 ${snappedSlot.slotIndex + 1} 孔！`);
+      } else if (def.isBox) {
+        setStatus(`已加入「${comp.slotCount} 孔開關盒」（工具列可切換 2/3/4 孔，拖曳開關或插座放入即可自動縮放吸附）`);
+      } else {
+        setStatus(`已加入「${def.shortName}」（點選元件可旋轉、翻轉或調整尺寸）`);
+      }
       return comp;
     }
 
@@ -4290,6 +4573,7 @@
       els.wireSvg.classList.toggle('wiring-mode-passthrough', Boolean(AppState.wiringStart));
 
       els.pipesLayer.innerHTML = '';
+      els.boxesLayer.innerHTML = '';
       els.compLayer.innerHTML = '';
 
       // 若目前選取的是一支已群組化的配電管，找出同群組所有管件以顯示群組外框提示
@@ -4311,7 +4595,9 @@
         node.dataset.compId = comp.id;
 
         const classes = [
-          def.isPipe ? 'pipe-node pointer-events-auto' : 'comp-node pointer-events-auto'
+          def.isPipe
+            ? 'pipe-node pointer-events-auto'
+            : (def.isBox ? 'box-node pointer-events-auto' : 'comp-node pointer-events-auto')
         ];
         if (isSelected) classes.push('comp-selected');
         if (isInSelectedGroup) classes.push('pipe-group-highlight');
@@ -4396,6 +4682,8 @@
 
         if (def.isPipe) {
           els.pipesLayer.appendChild(node);
+        } else if (def.isBox) {
+          els.boxesLayer.appendChild(node);
         } else {
           els.compLayer.appendChild(node);
         }
@@ -4548,15 +4836,23 @@
 
         selectComponent(comp.id);
 
-        // 若為已群組化的配電管，拖曳時整組一起移動
-        const draggedComps = (def.isPipe && comp.groupId)
-          ? AppState.components.filter(c => c.groupId === comp.groupId)
-          : [comp];
+        // 若為已群組化的配電管，或裝有開關／插座的開關盒，拖曳時整組一起移動
+        let draggedComps;
+        if (def.isPipe && comp.groupId) {
+          draggedComps = AppState.components.filter(c => c.groupId === comp.groupId);
+        } else if (def.isBox) {
+          const mountedChildren = AppState.components.filter(c => c.mountedBoxId === comp.id);
+          draggedComps = [comp, ...mountedChildren];
+        } else {
+          draggedComps = [comp];
+        }
 
+        const isMountable = MOUNTABLE_TYPES.has(comp.type);
+        const wasMounted = Boolean(comp.mountedBoxId);
         const startX = e.clientX;
         const startY = e.clientY;
         const origPositions = draggedComps.map(c => ({ comp: c, x: c.x, y: c.y }));
-        const step = def.isPipe ? 8 : GRID_SIZE;
+        const step = (def.isPipe || def.isBox || isMountable) ? 8 : GRID_SIZE;
         let moved = false;
 
         const onMove = ev => {
@@ -4567,15 +4863,39 @@
           const snapDx = Math.round(rawDx / step) * step;
           const snapDy = Math.round(rawDy / step) * step;
 
-          origPositions.forEach(item => {
-            item.comp.x = Math.max(8, item.x + snapDx);
-            item.comp.y = Math.max(8, item.y + snapDy);
-            const el = (def.isPipe ? els.pipesLayer : els.compLayer).querySelector(`[data-comp-id="${item.comp.id}"]`);
-            if (el) {
-              el.style.left = `${item.comp.x}px`;
-              el.style.top = `${item.comp.y}px`;
+          if (def.isBox) {
+            const primary = origPositions[0];
+            const actualDx = Math.max(8, primary.x + snapDx) - primary.x;
+            const actualDy = Math.max(8, primary.y + snapDy) - primary.y;
+            origPositions.forEach(item => {
+              item.comp.x = item.x + actualDx;
+              item.comp.y = item.y + actualDy;
+              const el = getCompLayerEl(item.comp).querySelector(`[data-comp-id="${item.comp.id}"]`);
+              if (el) {
+                el.style.left = `${item.comp.x}px`;
+                el.style.top = `${item.comp.y}px`;
+              }
+            });
+          } else {
+            origPositions.forEach(item => {
+              item.comp.x = Math.max(8, item.x + snapDx);
+              item.comp.y = Math.max(8, item.y + snapDy);
+              const el = getCompLayerEl(item.comp).querySelector(`[data-comp-id="${item.comp.id}"]`);
+              if (el) {
+                el.style.left = `${item.comp.x}px`;
+                el.style.top = `${item.comp.y}px`;
+              }
+            });
+          }
+
+          // 拖曳可安裝的開關或插座時，即時高亮最近的開關盒空孔位
+          if (isMountable && moved) {
+            const hoverSlot = findNearestAvailableBoxSlot(comp);
+            updateBoxSlotHighlight(hoverSlot);
+            if (hoverSlot) {
+              setStatus(`放開滑鼠即可自動縮放並吸附至開關盒第 ${hoverSlot.slotIndex + 1} 孔`);
             }
-          });
+          }
 
           routeAllWires();
           renderWires();
@@ -4585,13 +4905,38 @@
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
-          // 放開滑鼠時，若為配電管則檢查是否與其他配電管發生連接並自動磁吸群組
+
+          if (isMountable) {
+            updateBoxSlotHighlight(null);
+          }
+
+          // 放開滑鼠時：配電管檢查磁吸群組；開關／插座檢查開關盒孔位自動縮放吸附或移出復原
           if (def.isPipe && moved) {
             if (trySnapAndGroupPipes(draggedComps)) {
               routeAllWires();
               renderAllComponents();
               renderWires();
             }
+          } else if (isMountable && moved) {
+            const target = findNearestAvailableBoxSlot(comp);
+            if (target) {
+              if (!comp.mountedBoxId) {
+                comp.unmountedScale = comp.scale || 1;
+              }
+              comp.mountedBoxId = target.box.id;
+              comp.mountedSlotIndex = target.slotIndex;
+              comp.rotation = target.box.rotation || 0;
+              syncComponentToBoxSlot(comp, target.box, target.slotIndex);
+              SoundFX.click();
+              setStatus(`✅ 已自動縮放並吸附至開關盒第 ${target.slotIndex + 1} 孔！`);
+            } else if (wasMounted) {
+              unmountComponentFromBox(comp, false);
+              SoundFX.click();
+              setStatus(`已將「${def.shortName}」移出開關盒並恢復原大小`);
+            }
+            routeAllWires();
+            renderAllComponents();
+            renderWires();
           }
         };
 
@@ -5096,12 +5441,26 @@
       }
       const def = COMPONENT_DEFS[comp.type];
       const box = getComponentBBox(comp);
-      els.tbName.textContent = comp.groupId ? `${def.shortName} (已群組)` : def.shortName;
+      if (def.isBox) {
+        els.tbName.textContent = `開關盒 (${clampSlotCount(comp.slotCount)}孔)`;
+        els.tbBoxSlotsGroup.classList.remove('hidden');
+        els.tbBoxSlotsGroup.querySelectorAll('.tb-slot-btn').forEach(btn => {
+          const active = Number(btn.dataset.boxSlots) === clampSlotCount(comp.slotCount);
+          btn.className = `tb-slot-btn px-1.5 py-0.5 rounded font-semibold transition ${
+            active ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-700'
+          }`;
+        });
+      } else {
+        els.tbBoxSlotsGroup.classList.add('hidden');
+        els.tbName.textContent = comp.groupId
+          ? `${def.shortName} (已群組)`
+          : (comp.mountedBoxId ? `${def.shortName} (盒內)` : def.shortName);
+      }
 
-      // 配電管旋轉每次 45° 以配合 45° 彎頭；一般電機元件每次 90°
+      // 配電管旋轉每次 45° 以配合 45° 彎頭；一般電機元件與開關盒每次 90°
       els.tbRotateLabel.textContent = def.isPipe ? '旋轉45°' : '旋轉';
 
-      // 直管只可調整長度、不可變粗；其他配電管接頭固定標準管徑不可縮放
+      // 直管只可調整長度、不可變粗；其他配電管固定標準管徑；已放入開關盒的元件為自動適配大小
       if (def.lengthAdjustable) {
         els.tbScaleGroup.classList.remove('hidden');
         els.tbScaleDown.disabled = false;
@@ -5116,6 +5475,13 @@
         els.tbScaleDown.classList.add('opacity-30', 'cursor-not-allowed');
         els.tbScaleUp.classList.add('opacity-30', 'cursor-not-allowed');
         els.tbScaleVal.textContent = '標準徑';
+      } else if (comp.mountedBoxId) {
+        els.tbScaleGroup.classList.remove('hidden');
+        els.tbScaleDown.disabled = true;
+        els.tbScaleUp.disabled = true;
+        els.tbScaleDown.classList.add('opacity-30', 'cursor-not-allowed');
+        els.tbScaleUp.classList.add('opacity-30', 'cursor-not-allowed');
+        els.tbScaleVal.textContent = '自動適配';
       } else {
         els.tbScaleGroup.classList.remove('hidden');
         els.tbScaleDown.disabled = false;
@@ -5125,9 +5491,11 @@
         els.tbScaleVal.textContent = `${Math.round(comp.scale * 100)}%`;
       }
 
-      // 若為已群組的配電管，顯示「分離」按鈕
-      if (def.isPipe && comp.groupId) {
+      // 若為已群組的配電管，或已吸附於開關盒內的元件，顯示「分離 / 取出」按鈕
+      if ((def.isPipe && comp.groupId) || comp.mountedBoxId) {
         els.tbUngroup.classList.remove('hidden');
+        els.tbUngroup.textContent = comp.mountedBoxId ? '取出' : '分離';
+        els.tbUngroup.title = comp.mountedBoxId ? '從開關盒取出並恢復原大小' : '從配電管群組中分離';
       } else {
         els.tbUngroup.classList.add('hidden');
       }
@@ -5136,7 +5504,6 @@
       const tbRect = els.toolbar.getBoundingClientRect();
       const vpRect = els.viewport.getBoundingClientRect();
 
-      // 將元件世界座標包圍盒轉換為視口座標，確保任何縮放比例下工具列都精準跟隨
       const leftV = box.left * AppState.zoom + AppState.panX;
       const rightV = box.right * AppState.zoom + AppState.panX;
       const topV = box.top * AppState.zoom + AppState.panY;
@@ -5151,6 +5518,15 @@
       els.toolbar.style.left = `${left}px`;
       els.toolbar.style.top = `${top}px`;
     }
+
+    // 綁定開關盒孔數切換按鈕（2孔 / 3孔 / 4孔）
+    els.tbBoxSlotsGroup.querySelectorAll('.tb-slot-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
+        if (!comp || comp.type !== 'switch_box') return;
+        setSwitchBoxSlotCount(comp, Number(btn.dataset.boxSlots));
+      });
+    });
 
     // 綁定變形按鈕
     document.getElementById('tb-rotate').addEventListener('click', () => {
@@ -5179,6 +5555,14 @@
           c.y = newCy - sz.height / 2;
           c.rotation = (c.rotation + angleStep) % 360;
         });
+      } else if (def.isBox) {
+        comp.rotation = (comp.rotation + 90) % 360;
+        AppState.components
+          .filter(c => c.mountedBoxId === comp.id)
+          .forEach(c => {
+            c.rotation = (c.rotation + 90) % 360;
+            syncComponentToBoxSlot(c, comp, c.mountedSlotIndex);
+          });
       } else {
         comp.rotation = (comp.rotation + angleStep) % 360;
         if (def.isPipe) {
@@ -5209,6 +5593,9 @@
           c.flipX = !c.flipX;
           c.rotation = (360 - c.rotation) % 360;
         });
+      } else if (def.isBox) {
+        comp.flipX = !comp.flipX;
+        syncAllMountedInBox(comp);
       } else {
         comp.flipX = !comp.flipX;
         if (def.isPipe) {
@@ -5222,7 +5609,7 @@
       renderWires();
     });
 
-    // 縮放或調整直管長度（直管只伸縮長度、固定管徑不變粗）
+    // 縮放或調整直管長度（直管只伸縮長度；開關盒縮放時會連動自動縮放盒內元件）
     function adjustSelectedScaleOrLength(stepSign) {
       const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
       if (!comp) return;
@@ -5237,7 +5624,10 @@
         comp.x = oldCenter.x - nextLen / 2;
         comp.y = oldCenter.y - def.height / 2;
         trySnapAndGroupPipes([comp]);
-      } else if (!def.isPipe) {
+      } else if (def.isBox) {
+        comp.scale = Math.max(0.75, Math.min(1.6, +(comp.scale + stepSign * 0.1).toFixed(2)));
+        syncAllMountedInBox(comp);
+      } else if (!def.isPipe && !comp.mountedBoxId) {
         comp.scale = Math.max(0.6, Math.min(1.8, +(comp.scale + stepSign * 0.1).toFixed(2)));
       } else {
         return;
@@ -5252,10 +5642,20 @@
     els.tbScaleDown.addEventListener('click', () => adjustSelectedScaleOrLength(-1));
     els.tbScaleUp.addEventListener('click', () => adjustSelectedScaleOrLength(1));
 
-    // 分離配電管群組按鈕
+    // 分離配電管群組／從開關盒取出元件按鈕
     els.tbUngroup.addEventListener('click', () => {
       const comp = AppState.components.find(c => c.id === AppState.selectedCompId);
-      if (!comp || !comp.groupId) return;
+      if (!comp) return;
+      if (comp.mountedBoxId) {
+        unmountComponentFromBox(comp, true);
+        SoundFX.click();
+        routeAllWires();
+        renderAllComponents();
+        renderWires();
+        setStatus(`已將「${COMPONENT_DEFS[comp.type].shortName}」從開關盒取出並恢復原大小`);
+        return;
+      }
+      if (!comp.groupId) return;
       const oldGroupId = comp.groupId;
       comp.groupId = null;
 
@@ -5276,6 +5676,14 @@
       if (!comp) return;
       const cid = comp.id;
       const oldGroupId = comp.groupId;
+      const wasBox = Boolean(COMPONENT_DEFS[comp.type].isBox);
+
+      // 若刪除開關盒，安全解除盒內所有開關／插座的吸附並恢復原大小，不誤刪已接線元件
+      if (wasBox) {
+        AppState.components
+          .filter(c => c.mountedBoxId === cid)
+          .forEach(c => unmountComponentFromBox(c, false));
+      }
 
       AppState.components = AppState.components.filter(c => c.id !== cid);
       AppState.wires = AppState.wires
@@ -5302,7 +5710,11 @@
       SoundFX.click();
       routeAllWires();
       simulateCircuit();
-      setStatus(`已刪除「${COMPONENT_DEFS[comp.type].shortName}」`);
+      setStatus(
+        wasBox
+          ? '已刪除開關盒（盒內元件已自動解除固定並恢復原大小）'
+          : `已刪除「${COMPONENT_DEFS[comp.type].shortName}」`
+      );
     });
 
     /**
@@ -5609,6 +6021,10 @@
           scale: c.scale || 1,
           length: c.length,
           groupId: c.groupId || null,
+          slotCount: c.slotCount,
+          mountedBoxId: c.mountedBoxId || null,
+          mountedSlotIndex: Number.isInteger(c.mountedSlotIndex) ? c.mountedSlotIndex : null,
+          unmountedScale: Number.isFinite(c.unmountedScale) ? c.unmountedScale : undefined,
           state: {
             ...COMPONENT_DEFS[c.type].defaultState(),
             ...(c.state || {}),
@@ -5754,15 +6170,19 @@
         loadedComponents.push({
           id: cid,
           type: raw.type,
-          x: Number.isFinite(raw.x) ? raw.x : 64,
-          y: Number.isFinite(raw.y) ? raw.y : 64,
+          x: Number.isFinite(raw.x) ? raw.x : 100,
+          y: Number.isFinite(raw.y) ? raw.y : 100,
           rotation: Number.isFinite(raw.rotation) ? raw.rotation : 0,
           flipX: Boolean(raw.flipX),
-          scale: Number.isFinite(raw.scale) ? Math.max(0.6, Math.min(1.8, raw.scale)) : 1,
+          scale: Number.isFinite(raw.scale) ? Math.max(0.45, Math.min(2.0, raw.scale)) : 1,
           length: def.lengthAdjustable
             ? Math.max(48, Math.min(480, Number.isFinite(raw.length) ? raw.length : def.width))
             : undefined,
           groupId: raw.groupId || null,
+          slotCount: def.isBox ? clampSlotCount(raw.slotCount || 3) : undefined,
+          mountedBoxId: raw.mountedBoxId || null,
+          mountedSlotIndex: Number.isInteger(raw.mountedSlotIndex) ? raw.mountedSlotIndex : null,
+          unmountedScale: Number.isFinite(raw.unmountedScale) ? raw.unmountedScale : undefined,
           state: {
             ...def.defaultState(),
             ...(raw.state || {}),
@@ -5775,6 +6195,25 @@
             isTripped: def.defaultState().isTripped !== undefined ? false : undefined
           }
         });
+      }
+
+      // 還原並校正開關盒內元件的孔位吸附與縮放對齊
+      for (const comp of loadedComponents) {
+        if (!comp.mountedBoxId) continue;
+        const parentBox = loadedComponents.find(b => b.id === comp.mountedBoxId && b.type === 'switch_box');
+        if (
+          !parentBox ||
+          !MOUNTABLE_TYPES.has(comp.type) ||
+          !Number.isInteger(comp.mountedSlotIndex) ||
+          comp.mountedSlotIndex < 0 ||
+          comp.mountedSlotIndex >= parentBox.slotCount
+        ) {
+          comp.mountedBoxId = null;
+          comp.mountedSlotIndex = null;
+          delete comp.unmountedScale;
+        } else {
+          syncComponentToBoxSlot(comp, parentBox, comp.mountedSlotIndex);
+        }
       }
 
       const loadedWires = [];
