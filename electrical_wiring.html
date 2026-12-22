@@ -105,6 +105,7 @@
       position: absolute;
       cursor: grab;
       transition: filter 0.12s ease;
+      touch-action: none;
     }
     .comp-node:active, .pipe-node:active, .box-node:active, .frame-node:active {
       cursor: grabbing;
@@ -163,6 +164,8 @@
     /* 導線互動光暈與拉線穿透 */
     .wire-group {
       cursor: pointer;
+      pointer-events: stroke;
+      touch-action: manipulation;
     }
     .wire-group:hover .wire-hover-halo {
       stroke: rgba(59, 130, 246, 0.35);
@@ -2255,9 +2258,14 @@
 
       modal.classList.remove('hidden');
 
+      const modalOpenedAt = Date.now();
       const close = () => modal.classList.add('hidden');
-      btnCancel.onclick = close;
-      btnConfirm.onclick = () => {
+      btnCancel.onclick = e => {
+        if (e && e.isTrusted && Date.now() - modalOpenedAt < 180) return;
+        close();
+      };
+      btnConfirm.onclick = e => {
+        if (e && e.isTrusted && Date.now() - modalOpenedAt < 180) return;
         // 若 onConfirm 明確回傳 false，維持對話框開啟（供表單驗證使用）
         if (onConfirm && onConfirm() === false) return;
         close();
@@ -2882,6 +2890,7 @@
           if (e.button !== 0 && e.pointerType === 'mouse') return;
           e.stopPropagation();
           e.preventDefault();
+          resetLastTap();
 
           const startClientX = e.clientX;
           const startClientY = e.clientY;
@@ -4066,6 +4075,7 @@
         node.addEventListener('pointerdown', e => {
           if (img.locked || AppState.wiringStart) return;
           e.stopPropagation();
+          resetLastTap();
           AppState.selectedCompId = null;
           AppState.selectedWireId = null;
           AppState.selectedImageId = img.id;
@@ -4712,6 +4722,159 @@
      * 10. 畫布元件＆導線渲染與完整互動控制
      * =========================================================================
      */
+    // 雙擊／雙點偵測狀態（獨立於 DOM 重繪，避免選取重渲染中斷原生 dblclick 事件）
+    const DOUBLE_TAP_MS = 400;
+    const DOUBLE_TAP_DIST = 18;
+    let lastTapInfo = { kind: null, id: null, time: 0, x: 0, y: 0 };
+
+    function resetLastTap() {
+      lastTapInfo = { kind: null, id: null, time: 0, x: 0, y: 0 };
+    }
+
+    function checkDoubleTap(kind, id, clientX, clientY) {
+      const now = Date.now();
+      const isDouble =
+        lastTapInfo.kind === kind &&
+        lastTapInfo.id === id &&
+        (now - lastTapInfo.time) <= DOUBLE_TAP_MS &&
+        Math.hypot(clientX - lastTapInfo.x, clientY - lastTapInfo.y) <= DOUBLE_TAP_DIST;
+      if (isDouble) {
+        resetLastTap();
+        return true;
+      }
+      lastTapInfo = { kind, id, time: now, x: clientX, y: clientY };
+      return false;
+    }
+
+    function getPinDisplayName(ref) {
+      const comp = AppState.components.find(c => c.id === ref.compId);
+      if (!comp) return '未知元件';
+      const def = COMPONENT_DEFS[comp.type];
+      return `${def.shortName} (${ref.pinId})`;
+    }
+
+    function deleteWireById(wireId) {
+      if (!AppState.wires.some(w => w.id === wireId)) return;
+      AppState.wires = AppState.wires.filter(w => w.id !== wireId);
+      if (AppState.selectedWireId === wireId) AppState.selectedWireId = null;
+      SoundFX.click();
+      routeAllWires();
+      simulateCircuit();
+      setStatus('已刪除選取的導線');
+    }
+
+    function confirmDeleteWire(wireId) {
+      const wire = AppState.wires.find(w => w.id === wireId);
+      if (!wire) return;
+      const style = WIRE_STYLES[wire.color] || WIRE_STYLES.live_red;
+      const fromLabel = getPinDisplayName(wire.from);
+      const toLabel = getPinDisplayName(wire.to);
+      showModal({
+        title: '確認刪除導線',
+        subtitle: style.name,
+        type: 'danger',
+        confirmText: '確定刪除',
+        cancelText: '保留導線',
+        message: `確定要刪除連接 <strong>${fromLabel}</strong> 與 <strong>${toLabel}</strong> 的「<strong>${style.name}</strong>」嗎？`,
+        onConfirm: () => deleteWireById(wireId)
+      });
+    }
+
+    function deleteComponentById(id) {
+      const target = AppState.components.find(c => c.id === id);
+      if (!target) return;
+      const parentFrameId = target.mountedFrameId;
+      const oldGroupId = target.groupId;
+
+      if (target.type === 'switch_box') {
+        // 刪除開關盒時，自動釋放盒內元件並恢復其原始尺寸，避免元件誤刪
+        AppState.components
+          .filter(c => c.mountedBoxId === id)
+          .forEach(c => unmountComponentFromBox(c, false));
+      } else if (target.type === 'frame_box') {
+        // 刪除吸附框架時，自動釋放框內元件並恢復其原始尺寸，避免元件誤刪
+        AppState.components
+          .filter(c => c.mountedFrameId === id)
+          .forEach(c => unmountComponentFromFrame(c, false));
+      }
+
+      AppState.components = AppState.components.filter(c => c.id !== id);
+
+      // 若配電管群組只剩單一段，自動解除群組標籤
+      if (oldGroupId) {
+        const remain = AppState.components.filter(c => c.groupId === oldGroupId);
+        if (remain.length === 1) remain[0].groupId = null;
+      }
+
+      if (parentFrameId) {
+        const parentFrame = AppState.components.find(f => f.id === parentFrameId && f.type === 'frame_box');
+        if (parentFrame) syncAllMountedInFrame(parentFrame);
+      }
+
+      AppState.wires = AppState.wires.filter(w => {
+        if (w.from.compId === id || w.to.compId === id) return false;
+        if (w.viaPipes && w.viaPipes.includes(id)) {
+          w.viaPipes = w.viaPipes.filter(pid => pid !== id);
+        }
+        return true;
+      });
+
+      if (AppState.selectedCompId === id) AppState.selectedCompId = null;
+      SoundFX.click();
+      routeAllWires();
+      simulateCircuit();
+      renderSceneImages();
+      renderQuestHud();
+      setStatus(
+        target.type === 'switch_box'
+          ? '已刪除開關盒，盒內元件已保留並恢復原尺寸'
+          : (target.type === 'frame_box' ? '已刪除吸附框架，框內元件已保留並恢復原尺寸' : '已刪除選取項目及其相關導線')
+      );
+    }
+
+    function confirmDeleteComponent(compId) {
+      const comp = AppState.components.find(c => c.id === compId);
+      if (!comp) return;
+      const def = COMPONENT_DEFS[comp.type];
+      let label = def.name;
+      let extraNote = '';
+
+      if (comp.type === 'switch_box') {
+        label = `開關盒 (${clampSlotCount(comp.slotCount)}孔)`;
+        const childCount = AppState.components.filter(c => c.mountedBoxId === comp.id).length;
+        if (childCount > 0) {
+          extraNote = `<br><span class="text-xs text-slate-500">盒內已安裝的 ${childCount} 個元件將會保留並恢復原始大小。</span>`;
+        }
+      } else if (comp.type === 'frame_box') {
+        const fSize = getCompSize(comp);
+        label = `自動吸附框架 (${Math.round(fSize.width)}×${Math.round(fSize.height)})`;
+        const childCount = AppState.components.filter(c => c.mountedFrameId === comp.id).length;
+        if (childCount > 0) {
+          extraNote = `<br><span class="text-xs text-slate-500">框內已吸附的 ${childCount} 個元件將會保留並恢復原始大小。</span>`;
+        }
+      } else if (def.isPipe) {
+        const viaCount = AppState.wires.filter(w => w.viaPipes && w.viaPipes.includes(comp.id)).length;
+        if (viaCount > 0) {
+          extraNote = `<br><span class="text-xs text-slate-500">目前穿過此配電管的 ${viaCount} 條導線會保留並自動重新布線。</span>`;
+        }
+      } else {
+        const wireCount = AppState.wires.filter(w => w.from.compId === comp.id || w.to.compId === comp.id).length;
+        if (wireCount > 0) {
+          extraNote = `<br><span class="text-xs text-slate-500">連接於此元件上的 ${wireCount} 條導線也會一併刪除。</span>`;
+        }
+      }
+
+      showModal({
+        title: '確認刪除元件',
+        subtitle: def.shortName,
+        type: 'danger',
+        confirmText: '確定刪除',
+        cancelText: '保留元件',
+        message: `確定要從畫布中刪除「<strong>${label}</strong>」嗎？${extraNote}`,
+        onConfirm: () => deleteComponentById(compId)
+      });
+    }
+
     // 新增元件、開關盒、配電管或吸附框架至畫布
     function addComponent(type, x, y, opts = {}) {
       const def = COMPONENT_DEFS[type];
@@ -4840,7 +5003,10 @@
             g.addEventListener('pointerleave', () => {
               els.pinTooltip.classList.add('hidden');
             });
-            g.addEventListener('pointerdown', e => e.stopPropagation());
+            g.addEventListener('pointerdown', e => {
+              e.stopPropagation();
+              resetLastTap();
+            });
             g.addEventListener('click', e => {
               e.stopPropagation();
               handlePinClick(comp.id, pin.id);
@@ -4868,7 +5034,10 @@
       // 互動撥桿：NFB
       const nfbBtn = node.querySelector('[data-action="toggle-nfb"]');
       if (nfbBtn) {
-        nfbBtn.addEventListener('pointerdown', e => e.stopPropagation());
+        nfbBtn.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          resetLastTap();
+        });
         nfbBtn.addEventListener('click', e => {
           e.stopPropagation();
           if (AppState.wiringStart) return;
@@ -4888,7 +5057,10 @@
       // 互動按鍵：DC 12V 備用電源
       const dcBtn = node.querySelector('[data-action="toggle-dc12v"]');
       if (dcBtn) {
-        dcBtn.addEventListener('pointerdown', e => e.stopPropagation());
+        dcBtn.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          resetLastTap();
+        });
         dcBtn.addEventListener('click', e => {
           e.stopPropagation();
           if (AppState.wiringStart) return;
@@ -4908,7 +5080,10 @@
       // 互動按鍵：單切 / 三路 / 四路開關
       const swBtn = node.querySelector('[data-action="toggle-switch"]');
       if (swBtn) {
-        swBtn.addEventListener('pointerdown', e => e.stopPropagation());
+        swBtn.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          resetLastTap();
+        });
         swBtn.addEventListener('click', e => {
           e.stopPropagation();
           if (AppState.wiringStart) return;
@@ -4927,6 +5102,7 @@
           if (AppState.wiringStart) return;
           e.stopPropagation();
           e.preventDefault();
+          resetLastTap();
           comp.state.pressed = true;
           SoundFX.click();
           simulateCircuit();
@@ -5007,7 +5183,10 @@
         const onMove = ev => {
           const rawDx = (ev.clientX - startClientX) / AppState.zoom;
           const rawDy = (ev.clientY - startClientY) / AppState.zoom;
-          if (!moved && Math.hypot(rawDx, rawDy) > 3) moved = true;
+          if (!moved && Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY) > 5) {
+            moved = true;
+            resetLastTap();
+          }
           if (!moved) return;
 
           const clampedX = Math.max(8, primaryStartX + rawDx);
@@ -5038,7 +5217,7 @@
           updateFloatingToolbar();
         };
 
-        const onUp = () => {
+        const onUp = ev => {
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
           window.removeEventListener('pointercancel', onUp);
@@ -5145,6 +5324,15 @@
           routeAllWires();
           renderAllComponents();
           renderWires();
+
+          // 非拖曳點擊時偵測雙擊／雙點，彈出是否刪除元件確認對話框
+          if (!moved && ev.type !== 'pointercancel') {
+            if (checkDoubleTap('comp', comp.id, ev.clientX, ev.clientY)) {
+              confirmDeleteComponent(comp.id);
+            } else {
+              setStatus(`已選取「${COMPONENT_DEFS[comp.type].shortName}」（雙擊可確認刪除，或按 Delete 鍵刪除）`);
+            }
+          }
         };
 
         window.addEventListener('pointermove', onMove);
@@ -5154,6 +5342,7 @@
     }
 
     function handlePinClick(compId, pinId) {
+      resetLastTap();
       if (!AppState.wiringStart) {
         AppState.wiringStart = { compId, pinId };
         AppState.wiringViaPipes = [];
@@ -5238,7 +5427,7 @@
         halo.setAttribute('d', dStr);
         halo.setAttribute('fill', 'none');
         halo.setAttribute('stroke', 'transparent');
-        halo.setAttribute('stroke-width', '12');
+        halo.setAttribute('stroke-width', '14');
         halo.setAttribute('stroke-linejoin', 'round');
         halo.setAttribute('stroke-linecap', 'round');
         g.appendChild(halo);
@@ -5269,34 +5458,47 @@
           flow.setAttribute('class', 'wire-energized-flow');
           flow.setAttribute('d', dStr);
           flow.setAttribute('fill', 'none');
-          flow.setAttribute('stroke', isDcPos ? '#38BDF8' : '#FEF08A');
-          flow.setAttribute('stroke-width', '1.8');
+          const flowStroke = isLiveAC
+            ? (wire.color === 'control_yellow' || wire.color === 'neutral_white' ? '#EF4444' : '#FEF08A')
+            : (wire.color === 'neutral_white' ? '#0EA5E9' : '#7DD3FC');
+          flow.setAttribute('stroke', flowStroke);
+          flow.setAttribute('stroke-width', '2.0');
           flow.setAttribute('stroke-linejoin', 'round');
           flow.setAttribute('stroke-linecap', 'round');
+          flow.setAttribute('opacity', '0.95');
           g.appendChild(flow);
         }
 
-        // 點擊選取導線、雙擊刪除導線
+        // 點擊選取導線，雙擊／雙點後跳出是否刪除確認視窗（透過 window pointerup 避免重繪中斷 dblclick）
         g.addEventListener('pointerdown', e => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
           if (AppState.wiringStart) return;
           e.stopPropagation();
+
+          const startX = e.clientX;
+          const startY = e.clientY;
           AppState.selectedWireId = wire.id;
           AppState.selectedCompId = null;
           AppState.selectedImageId = null;
           renderAllComponents();
           renderSceneImages();
           renderWires();
-          setStatus('已選取導線（按 Delete 鍵或雙擊導線可刪除）');
-        });
-        g.addEventListener('dblclick', e => {
-          if (AppState.wiringStart) return;
-          e.stopPropagation();
-          AppState.wires = AppState.wires.filter(w => w.id !== wire.id);
-          AppState.selectedWireId = null;
-          SoundFX.click();
-          routeAllWires();
-          simulateCircuit();
-          setStatus('已刪除該條導線');
+          setStatus('已選取導線（雙擊導線可確認刪除，或按 Delete 鍵刪除）');
+
+          const onUp = ev => {
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            if (ev.type === 'pointercancel') return;
+            if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+              resetLastTap();
+              return;
+            }
+            if (checkDoubleTap('wire', wire.id, ev.clientX, ev.clientY)) {
+              confirmDeleteWire(wire.id);
+            }
+          };
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
         });
 
         els.wireSvg.appendChild(g);
@@ -5475,6 +5677,7 @@
       AppState.selectedCompId = null;
       AppState.selectedWireId = null;
       AppState.selectedImageId = null;
+      resetLastTap();
       renderAllComponents();
       renderWires();
       renderSceneImages();
@@ -5745,50 +5948,9 @@
 
     function deleteSelectedItem() {
       if (AppState.selectedCompId) {
-        const id = AppState.selectedCompId;
-        const target = AppState.components.find(c => c.id === id);
-        const parentFrameId = target ? target.mountedFrameId : null;
-        if (target && target.type === 'switch_box') {
-          // 刪除開關盒時，自動釋放盒內元件並恢復其原始尺寸，避免元件誤刪
-          AppState.components
-            .filter(c => c.mountedBoxId === id)
-            .forEach(c => unmountComponentFromBox(c, false));
-        } else if (target && target.type === 'frame_box') {
-          // 刪除吸附框架時，自動釋放框內元件並恢復其原始尺寸，避免元件誤刪
-          AppState.components
-            .filter(c => c.mountedFrameId === id)
-            .forEach(c => unmountComponentFromFrame(c, false));
-        }
-        AppState.components = AppState.components.filter(c => c.id !== id);
-        if (parentFrameId) {
-          const parentFrame = AppState.components.find(f => f.id === parentFrameId && f.type === 'frame_box');
-          if (parentFrame) syncAllMountedInFrame(parentFrame);
-        }
-        AppState.wires = AppState.wires.filter(w => {
-          if (w.from.compId === id || w.to.compId === id) return false;
-          if (w.viaPipes && w.viaPipes.includes(id)) {
-            w.viaPipes = w.viaPipes.filter(pid => pid !== id);
-          }
-          return true;
-        });
-        AppState.selectedCompId = null;
-        SoundFX.click();
-        routeAllWires();
-        simulateCircuit();
-        renderSceneImages();
-        renderQuestHud();
-        setStatus(
-          target && target.type === 'switch_box'
-            ? '已刪除開關盒，盒內元件已保留並恢復原尺寸'
-            : (target && target.type === 'frame_box' ? '已刪除吸附框架，框內元件已保留並恢復原尺寸' : '已刪除選取項目及其相關導線')
-        );
+        deleteComponentById(AppState.selectedCompId);
       } else if (AppState.selectedWireId) {
-        AppState.wires = AppState.wires.filter(w => w.id !== AppState.selectedWireId);
-        AppState.selectedWireId = null;
-        SoundFX.click();
-        routeAllWires();
-        simulateCircuit();
-        setStatus('已刪除選取的導線');
+        deleteWireById(AppState.selectedWireId);
       } else if (AppState.selectedImageId) {
         AppState.sceneImages = AppState.sceneImages.filter(i => i.id !== AppState.selectedImageId);
         AppState.selectedImageId = null;
@@ -5869,6 +6031,7 @@
           modal.classList.add('hidden');
           return;
         }
+        resetLastTap();
         AppState.wiringStart = null;
         AppState.wiringViaPipes = [];
         AppState.selectedCompId = null;
